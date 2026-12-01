@@ -1699,7 +1699,7 @@ export default function Leases() {
                   <Input
                     type="text"
                     autoFocus
-                    placeholder="e.g. Chad Glover"
+                    placeholder="e.g. Jordan Smith"
                     value={countersignName}
                     onChange={e => setCountersignName(e.target.value)}
                     className="rounded-xl font-serif italic text-lg"
