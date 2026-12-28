@@ -60,3 +60,30 @@ it("ignores unrelated Stripe events", () => {
   expect(validRentEvent("acct_Other", true)).toBe(false);
   expect(validRentEvent(undefined, true)).toBe(false);
 });
+it("limits payouts to explicitly assigned admins and only replaces their unused setup", async () => {
+  const { replaceableSetup } = await import("./ownerStripe");
+  vi.stubEnv("RENT_PROFILE_EMAILS", "billing@example.org");
+  vi.stubEnv("OWNER_EMAIL", "primary@example.org");
+  expect(isPlatformOwner({ email: "primary@example.org", role: "admin" })).toBe(
+    false
+  );
+  expect(isPlatformOwner({ email: "billing@example.org", role: "admin" })).toBe(
+    true
+  );
+  expect(isPlatformOwner({ email: "billing@example.org", role: "user" })).toBe(
+    false
+  );
+  const old = {
+    type: "express",
+    charges_enabled: false,
+    payouts_enabled: false,
+    details_submitted: false,
+    metadata: { leaselyUserId: "12" },
+    capabilities: { transfers: "inactive" },
+  } as const;
+  expect(replaceableSetup(old, 12)).toBe(true);
+  expect(replaceableSetup(old, 13)).toBe(false);
+  expect(replaceableSetup({ ...old, details_submitted: true }, 12)).toBe(false);
+  expect(replaceableSetup({ ...old, charges_enabled: true }, 12)).toBe(false);
+  expect(replaceableSetup({ ...old, type: "standard" }, 12)).toBe(false);
+});

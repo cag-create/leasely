@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { getUserById, getUserSubscription } from "./db";
-import { isPlatformOwner, existingAccountConfig } from "./ownerStripe";
+import { rentProfileEmail, isPlatformOwner, existingAccountConfig } from "./ownerStripe";
 
 export async function rentAccount(userId: number, accountId: string) {
   if (!process.env.OWNER_EMAIL)
@@ -12,7 +12,7 @@ export async function rentAccount(userId: number, accountId: string) {
   if (!user) throw new TRPCError({ code: "NOT_FOUND" });
   if (
     !isPlatformOwner(user) &&
-    user.email?.toLowerCase() !== process.env.OWNER_EMAIL.toLowerCase() &&
+    !rentProfileEmail(user.email) &&
     accountId !== process.env.REDROCK_STRIPE_ACCOUNT_ID
   )
     return undefined;

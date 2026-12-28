@@ -93,7 +93,7 @@ export default function Payouts() {
                 <li>{owner.data.configured ? "Stripe connection settings are ready." : "Setup pending. Confirm Red Rock’s account ID and configure the Keycove Stripe Connect client, redirect address and rent webhook."}</li>
                 <li>Select Red Rock Property Group in Stripe and review the requested read and write access before approving.</li>
               </ol>
-              {owner.data.configured && owner.data.verified && !status?.accountId ?
+              {owner.data.configured && owner.data.verified && (!status?.accountId || ("canReplace" in status && status.canReplace)) ?
                 <Button asChild><a href="/api/stripe/owner/start">Connect existing Stripe account</a></Button> :
                 <a className="inline-block underline" href="https://dashboard.stripe.com/">Open Stripe dashboard</a>}
             </>}

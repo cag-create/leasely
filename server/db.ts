@@ -191,6 +191,17 @@ export async function upsertUserSubscription(data: InsertUserSubscription): Prom
  * to clear a stale/orphaned Connect account (e.g. one created under a former
  * platform key that the current key can no longer access).
  */
+export async function linkRentDestination(userId:number,prior:string|null,target:string) {
+  const db=await getDb();
+  if(!db)throw new Error("Database unavailable");
+  const s=userSubscriptions;
+  const [result]=await db.update(s).set({stripeConnectAccountId:target,stripeConnectStatus:"active"})
+    .where(and(eq(s.userId,userId),eq(s.tier,"paid"),prior?
+      and(eq(s.stripeConnectAccountId,prior),eq(s.stripeConnectStatus,"pending")):
+      sql`${s.stripeConnectAccountId} IS NULL`));
+  return result.affectedRows===1;
+}
+
 export async function setStripeConnectAccount(
   userId: number,
   accountId: string | null,

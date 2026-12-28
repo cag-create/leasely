@@ -3,17 +3,49 @@ import { parse } from "cookie";
 import type { Express } from "express";
 import Stripe from "stripe";
 import { sdk } from "./_core/sdk";
-import { getUserSubscription, setStripeConnectAccount } from "./db";
+import { getUserSubscription, linkRentDestination } from "./db";
 
 const callback = "/api/stripe/owner/callback";
 const cookie = "__Host-ownerStripe";
-export function isPlatformOwner(user: { email?: string | null; role: string }) {
+// Payout access is scoped separately from platform administration.
+export function rentProfileEmail(email?: string | null) {
+  const recipients =
+    process.env.RENT_PROFILE_EMAILS ?? process.env.OWNER_EMAIL ?? "";
   return (
-    user.role === "admin" &&
-    !!process.env.OWNER_EMAIL &&
-    user.email?.toLowerCase() === process.env.OWNER_EMAIL.toLowerCase()
+    !!email &&
+    recipients
+      .toLowerCase()
+      .split(",")
+      .map(e => e.trim())
+      .includes(email.toLowerCase())
   );
 }
+export function isPlatformOwner(user: { email?: string | null; role: string }) {
+  return user.role === "admin" && rentProfileEmail(user.email);
+}
+
+export function replaceableSetup(
+  a: Pick<
+    Stripe.Account,
+    | "type"
+    | "charges_enabled"
+    | "payouts_enabled"
+    | "details_submitted"
+    | "metadata"
+    | "capabilities"
+  >,
+  uid: number
+) {
+  return (
+    a.type === "express" &&
+    !a.details_submitted &&
+    !a.charges_enabled &&
+    !a.payouts_enabled &&
+    a.capabilities?.transfers !== "active" &&
+    a.metadata?.leaselyUserId === String(uid)
+  );
+}
+
 export function existingAccountConfig() {
   const client = process.env.STRIPE_CONNECT_CLIENT_ID;
   const target = process.env.REDROCK_STRIPE_ACCOUNT_ID;
@@ -59,7 +91,15 @@ export function registerOwnerStripe(app: Express) {
         if (!config || !isPlatformOwner(user) || !user.emailVerified)
           return finish("blocked");
         const sub = await getUserSubscription(user.id);
-        if (sub?.tier !== "paid" || sub.stripeConnectAccountId)
+        if (sub?.tier !== "paid") return finish("blocked");
+        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+        const prior = sub.stripeConnectAccountId;
+        if (
+          prior &&
+          (prior === config.target ||
+            sub.stripeConnectStatus !== "pending" ||
+            !replaceableSetup(await stripe.accounts.retrieve(prior), user.id))
+        )
           return finish("blocked");
         const options = {
           httpOnly: true,
@@ -95,7 +135,6 @@ export function registerOwnerStripe(app: Express) {
           !code
         )
           return finish("blocked");
-        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
         const grant = await stripe.oauth.token({
           grant_type: "authorization_code",
           code,
@@ -109,9 +148,9 @@ export function registerOwnerStripe(app: Express) {
         const account = await stripe.accounts.retrieve(config.target);
         if (!eligibleDestination(account, config.target))
           return finish("incomplete");
-        if ((await getUserSubscription(user.id))?.stripeConnectAccountId)
+        if (!(await linkRentDestination(user.id, prior, config.target)))
           return finish("blocked");
-        await setStripeConnectAccount(user.id, config.target, "active");
+
         return finish("linked");
       } catch {
         return finish("blocked");

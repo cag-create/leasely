@@ -1,6 +1,6 @@
 import { managerSalesOpen } from "../shared/launch";
 import { rentAccount, cancellationAccount } from "./directRent";
-import { isPlatformOwner, existingAccountConfig, eligibleDestination } from "./ownerStripe";
+import { replaceableSetup, isPlatformOwner, existingAccountConfig, eligibleDestination } from "./ownerStripe";
 import {rentOptions} from "./rentSettlement";
 import {escapeText} from "./actionQueue";
 import { operations } from "./operations";
@@ -1501,6 +1501,7 @@ export const appRouter = router({
         return {
           status: nextStatus,
           accountId: sub.stripeConnectAccountId,
+          canReplace: isPlatformOwner(ctx.user) && replaceableSetup(account,ctx.user.id),
           chargesEnabled: account.charges_enabled,
           payoutsEnabled: account.payouts_enabled,
         };
