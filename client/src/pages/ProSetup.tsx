@@ -200,7 +200,7 @@ export default function ProSetup() {
                     update("subdomain", autoSubdomain(e.target.value));
                   }
                 }}
-                placeholder="e.g. Chad's Properties, Sunrise Rentals..."
+                placeholder="e.g. Sunrise Rentals, Oak Street Homes..."
                 className="text-lg py-4"
                 style={{ background: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.12)", color: "white" }}
                 autoFocus
