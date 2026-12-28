@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 import {Conversation,PortalLink} from "./ApplicantInbox";
 import { MapView } from "@/components/Map";
 import { PrivateTerms } from "./PurchaseTerms";
@@ -126,6 +127,7 @@ export default function BuyerApplication() {
                 bank details, ID numbers and Social Security numbers.
               </p>
             </div>
+            <FormMic scope="buyer"/>
             <section className={box}>
               <h2 className="text-xl font-bold">Your contact information</h2>
               {(
@@ -299,6 +301,7 @@ export function BuyerDesk() {
               save.mutate({ ...v.data, code: edit || undefined });
             }}
           >
+            <FormMic scope="offer"/>
             <label className="block">
               Property name or address
               <Input

@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { labels, listingSpeech, type Key } from "@shared/listingSpeech";
+import {
+  applicationSpeech,
+  exampleFor,
+  voiceFields,
+  type Scope,
+} from "@shared/applicationSpeech";
+import {
+  labels as listingLabels,
+  listingSpeech,
+  type Key,
+} from "@shared/listingSpeech";
 import { US_STATES } from "@/lib/marketplace";
 import { toast } from "sonner";
 type Recognition = {
@@ -24,12 +34,56 @@ export default function ListingMic({
 }: {
   apply: (key: Key, value: string | number | boolean) => void;
 }) {
+  return <SpeechPanel apply={(k, v) => apply(k as Key, v)} />;
+}
+export function FormMic({
+  scope,
+  apply,
+}: {
+  scope: Scope;
+  apply?: (key: string, value: string) => void;
+}) {
+  const wrapper = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={wrapper}>
+      <SpeechPanel
+        scope={scope}
+        apply={(key, v) => {
+          if (apply) return apply(key, String(v));
+          const field = wrapper.current
+            ?.closest("form")
+            ?.elements.namedItem(key);
+          if (
+            field instanceof HTMLInputElement ||
+            field instanceof HTMLTextAreaElement ||
+            field instanceof HTMLSelectElement
+          ) {
+            field.value = String(v);
+            field.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+        }}
+      />
+    </div>
+  );
+}
+function SpeechPanel({
+  scope,
+  apply,
+}: {
+  scope?: Scope;
+  apply: (key: string, value: string | number | boolean) => void;
+}) {
+  const labels: Record<string, string> = scope
+    ? voiceFields[scope]
+    : listingLabels;
   const host = window as Window & {
     SpeechRecognition?: Engine;
     webkitSpeechRecognition?: Engine;
   };
   const Engine = host.SpeechRecognition || host.webkitSpeechRecognition;
-  const [mode, setMode] = useState<Key | "auto">("auto");
+  const [mode, setMode] = useState<string>(
+    scope === "message" ? "body" : "auto"
+  );
   const [text, setText] = useState("");
   const [live, setLive] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +98,12 @@ export default function ListingMic({
   );
   function listen() {
     if (engine.current) {
-      engine.current.stop();
+      try {
+        engine.current.stop();
+      } catch {
+        engine.current = null;
+        setLive(false);
+      }
       return;
     }
     if (!Engine) return;
@@ -72,12 +131,14 @@ export default function ListingMic({
         }
       };
       r.onerror = e => {
-        if (engine.current === r)
-          setError(
-            e.error === "not-allowed"
-              ? "Enable microphone access in your browser or use keyboard dictation."
-              : "Speech recognition stopped. Try again or dictate with your keyboard."
-          );
+        if (engine.current !== r) return;
+        engine.current = null;
+        setLive(false);
+        setError(
+          e.error === "not-allowed"
+            ? "Enable microphone access in your browser or use keyboard dictation."
+            : "Speech recognition stopped. Try again or dictate with your keyboard."
+        );
       };
       r.start();
       setLive(true);
@@ -87,12 +148,20 @@ export default function ListingMic({
       setError("Speech unavailable. Use keyboard dictation below.");
     }
   }
-  const { values, skipped } = listingSpeech(text, mode);
+  const {
+    values,
+    skipped,
+  }: {
+    values: Record<string, string | number | boolean | undefined>;
+    skipped: string[];
+  } = scope
+    ? applicationSpeech(scope, text, mode)
+    : listingSpeech(text, mode as Key | "auto");
   if (values.state && !US_STATES.includes(String(values.state))) {
     delete values.state;
     skipped.push("state");
   }
-  const keys = Object.keys(values) as Key[];
+  const keys = Object.keys(values);
   return (
     <section className="mb-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-slate-900 space-y-3">
       <div className="flex flex-wrap gap-3 items-center">
@@ -114,26 +183,34 @@ export default function ListingMic({
             </>
           )}
         </Button>
-        <select
-          className="bg-white border rounded-lg p-2 text-sm"
-          aria-label="Dictation target"
-          value={mode}
-          disabled={live}
-          onChange={e => setMode(e.target.value as Key | "auto")}
-        >
-          <option value="auto">Multiple fields</option>
-          {(Object.keys(labels) as Key[]).map(k => (
-            <option value={k} key={k}>
-              {labels[k]}
-            </option>
-          ))}
-        </select>
+        {scope !== "message" && (
+          <select
+            className="max-w-full bg-white border rounded-lg p-2 text-sm"
+            aria-label="Dictation target"
+            value={mode}
+            disabled={live}
+            onChange={e => {
+              setMode(e.target.value);
+              setText("");
+            }}
+          >
+            <option value="auto">Multiple fields</option>
+            {Object.keys(labels).map(k => (
+              <option value={k} key={k}>
+                {labels[k]}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="text-sm space-y-1" aria-live="polite">
         {mode === "auto" ? (
           <p>
-            Say “Title Sunny cottage, property type house, city Wadesboro, rent
-            fifteen hundred, bedrooms three.”
+            Say “
+            {scope
+              ? exampleFor(scope)
+              : "Title Sunny cottage, property type house, city Wadesboro, rent fifteen hundred, bedrooms three."}
+            ”
           </p>
         ) : (
           <p>Say just the value for {labels[mode].toLowerCase()}.</p>
@@ -147,6 +224,7 @@ export default function ListingMic({
       </div>
       <textarea
         rows={2}
+        aria-label="Voice transcript"
         className="block w-full rounded-xl border bg-white p-2 text-base"
         placeholder={live ? "Listening…" : "Edit or paste your words here"}
         value={text}
@@ -156,7 +234,10 @@ export default function ListingMic({
         <>
           <dl className="text-sm">
             {keys.map(k => (
-              <div key={k} className="grid grid-cols-[35%_1fr] gap-2 py-1">
+              <div
+                key={k}
+                className="grid grid-cols-[35%_minmax(0,1fr)] gap-2 py-1"
+              >
                 <dt>{labels[k]}</dt>
                 <dd className="font-semibold break-words">
                   {values[k] === true
@@ -187,7 +268,9 @@ export default function ListingMic({
               onClick={() => {
                 keys.forEach(k => apply(k, values[k]!));
                 setText("");
-                toast.success("Updated listing draft");
+                toast.success(
+                  scope ? "Updated draft" : "Updated listing draft"
+                );
               }}
             >
               Apply to draft

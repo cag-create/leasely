@@ -40,7 +40,7 @@ const nums =
   "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
     " "
   );
-function numberText(text: string) {
+export function numberText(text: string) {
   const s = text
     .toLowerCase()
     .replace(/[$,]/g, "")

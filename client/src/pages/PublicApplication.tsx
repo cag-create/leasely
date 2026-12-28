@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 import {PortalLink} from "./ApplicantInbox";
 import {rentalTerms} from "@shared/rentalTerms";
 import { useState } from "react";
@@ -206,6 +207,7 @@ export default function PublicApplication() {
         {(step===1||step===5)&&<section className="mb-5 rounded-xl p-4 border border-teal-300/30 bg-teal-900/30 text-white space-y-2 text-sm break-words"><h2 className="font-bold text-lg">Rental terms</h2><p className="whitespace-pre-line leading-6">{rentalTerms(listing)}</p>
         {step===5&&<p>Requested move-in · {form.moveInDate} · {form.leaseLength}</p>}
         <p>Keycove checks for missing or inconsistent details. The owner reviews your application. Any background report requires a separate screening process.</p></section>}
+        {step<=4 && <FormMic key={step} scope={(["personal","residence","job","other"] as const)[step-1]} apply={update}/>}
         {/* Step 1: Personal Info */}
         {step === 1 && (
           <div className="space-y-5">

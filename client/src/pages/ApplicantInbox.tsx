@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 import { useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -104,6 +105,7 @@ export function Conversation({
                   </div>
                 ))}
               </div>
+              {!send.isPending&&<FormMic scope="message" apply={(_,value)=>{setBody(value);setNotice("")}}/>}
               <textarea
                 aria-label="Application message"
                 className="w-full rounded-lg border p-3 text-base"
