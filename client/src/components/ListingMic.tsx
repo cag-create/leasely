@@ -36,10 +36,19 @@ export default function ListingMic({
 }) {
   return <SpeechPanel apply={(k, v) => apply(k as Key, v)} />;
 }
+type CheckProps = {
+  prompt?: string;
+  onApplied?: (
+    values: Record<string, string | number | boolean | undefined>,
+    spoken: boolean
+  ) => void;
+};
 export function FormMic({
+  prompt,
+  onApplied,
   scope,
   apply,
-}: {
+}: CheckProps & {
   scope: Scope;
   apply?: (key: string, value: string) => void;
 }) {
@@ -48,6 +57,8 @@ export function FormMic({
     <div ref={wrapper}>
       <SpeechPanel
         scope={scope}
+        prompt={prompt}
+        onApplied={onApplied}
         apply={(key, v) => {
           if (apply) return apply(key, String(v));
           const field = wrapper.current
@@ -67,9 +78,11 @@ export function FormMic({
   );
 }
 function SpeechPanel({
+  prompt,
+  onApplied,
   scope,
   apply,
-}: {
+}: CheckProps & {
   scope?: Scope;
   apply: (key: string, value: string | number | boolean) => void;
 }) {
@@ -87,6 +100,7 @@ function SpeechPanel({
   const [text, setText] = useState("");
   const [live, setLive] = useState(false);
   const [error, setError] = useState("");
+  const edited = useRef(false);
   const engine = useRef<Recognition | null>(null);
   useEffect(
     () => () => {
@@ -96,6 +110,19 @@ function SpeechPanel({
     },
     []
   );
+  useEffect(() => {
+    if (!live) return;
+    const end = () => engine.current?.stop();
+    const hide = () => {
+      if (document.hidden) end();
+    };
+    const timer = window.setTimeout(end, 60000);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [live]);
   function listen() {
     if (engine.current) {
       try {
@@ -107,6 +134,7 @@ function SpeechPanel({
       return;
     }
     if (!Engine) return;
+    if (!text) edited.current = false;
     setError("");
     try {
       const r = new Engine();
@@ -208,7 +236,7 @@ function SpeechPanel({
           <p>
             Say “
             {scope
-              ? exampleFor(scope)
+              ? (prompt ?? exampleFor(scope))
               : "Title Sunny cottage, property type house, city Wadesboro, rent fifteen hundred, bedrooms three."}
             ”
           </p>
@@ -228,7 +256,10 @@ function SpeechPanel({
         className="block w-full rounded-xl border bg-white p-2 text-base"
         placeholder={live ? "Listening…" : "Edit or paste your words here"}
         value={text}
-        onChange={e => setText(e.target.value)}
+        onChange={e => {
+          edited.current = true;
+          setText(e.target.value);
+        }}
       />
       {text && (
         <>
@@ -266,6 +297,7 @@ function SpeechPanel({
               type="button"
               disabled={live || !keys.length}
               onClick={() => {
+                onApplied?.(values, !edited.current && !skipped.length);
                 keys.forEach(k => apply(k, values[k]!));
                 setText("");
                 toast.success(

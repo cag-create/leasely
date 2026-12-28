@@ -121,6 +121,7 @@ const SendLease           = lazyWithRetry(() => import("./pages/SendLease"));
 const LeaseWizard         = lazyWithRetry(() => import("./pages/LeaseWizard"));
 const LeasePreview        = lazyWithRetry(() => import("./pages/LeasePreview"));
 const UploadOwnLease      = lazyWithRetry(() => import("./pages/UploadOwnLease"));
+const VoiceCheck = lazyWithRetry(() => import("./pages/VoiceCheck"));
 const ProGuide            = lazyWithRetry(() => import("./pages/FieldGuide"));
 const HowToUse            = lazyWithRetry(() => import("./pages/FieldGuide"));
 const AgentGuide          = lazyWithRetry(() => import("./pages/AgentGuide"));
@@ -272,6 +273,7 @@ function Router() {
 
         {/* In-app Pro guide */}
         <Route path="/pro-guide" component={ProGuide} />
+        <Route path="/voice-check" component={VoiceCheck} />
         <Route path="/how-to-use" component={HowToUse} />
 
         {/* Contractor / Handyman Directory */}
