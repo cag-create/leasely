@@ -1,3 +1,5 @@
+import { managerSalesOpen } from "../shared/launch";
+import { rentAccount, cancellationAccount } from "./directRent";
 import { isPlatformOwner, existingAccountConfig, eligibleDestination } from "./ownerStripe";
 import {rentOptions} from "./rentSettlement";
 import {escapeText} from "./actionQueue";
@@ -1249,6 +1251,7 @@ export const appRouter = router({
       const stripe = getStripe();
       if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured. Please add STRIPE_SECRET_KEY in Settings → Payment." });
       if ((await getUserSubscription(ctx.user.id))?.tier === "paid") throw new TRPCError({code:"CONFLICT",message:"Pro is already active. Open your dashboard."});
+      if (!managerSalesOpen) throw new TRPCError({code:"FORBIDDEN",message:"Manager subscriptions are not open yet. Tenants can pay from the tenant portal."});
       const origin = APP_URL;
       // Flat $25/mo — no separate setup fee, no trial. The first $25 charges at
       // signup and covers month one (which includes the free website, logo &
@@ -1533,6 +1536,7 @@ export const appRouter = router({
         if (!sub?.stripeConnectAccountId || sub.stripeConnectStatus!=="active") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Landlord has not set up payments" });
         }
+        const direct = await rentAccount(listing.userId,sub.stripeConnectAccountId);
         const stripe = getStripe();
         if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured" });
 
@@ -1553,10 +1557,10 @@ export const appRouter = router({
         });
 
         const paymentIntentData: any = {
-          transfer_data: { destination: sub.stripeConnectAccountId },
+          ...(!direct && {transfer_data: { destination: sub.stripeConnectAccountId }}),
           metadata: { leaselyPaymentId: String(paymentId), listingId: String(input.listingId) },
         };
-        if (platformFeeCents > 0) {
+        if (!direct && platformFeeCents > 0) {
           paymentIntentData.application_fee_amount = platformFeeCents;
         }
 
@@ -1571,7 +1575,7 @@ export const appRouter = router({
             payment_method_options: {
               us_bank_account: {
                 financial_connections: {
-                  permissions: ["payment_method", "balances"],
+                  permissions: ["payment_method"],
                 },
                 verification_method: "automatic" as const,
               },
@@ -1594,7 +1598,7 @@ export const appRouter = router({
           success_url: `${APP_URL}/pay/${input.listingId}/success?session_id={CHECKOUT_SESSION_ID}`,
           cancel_url: `${APP_URL}/pay/${input.listingId}`,
           metadata: { leaselyPaymentId: String(paymentId) },
-        });
+        },direct);
 
         await updatePaymentStatus(paymentId, "pending", session.id, undefined);
         return { sessionUrl: session.url, paymentId };
@@ -1650,6 +1654,7 @@ export const appRouter = router({
         if (!sub?.stripeConnectAccountId || sub.stripeConnectStatus!=="active") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Landlord has not set up payments" });
         }
+        const direct = await rentAccount(tenant.userId,sub.stripeConnectAccountId);
         const stripe = getStripe();
         if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured" });
 
@@ -1674,10 +1679,10 @@ export const appRouter = router({
         });
 
         const paymentIntentData: any = {
-          transfer_data: { destination: sub.stripeConnectAccountId },
+          ...(!direct && {transfer_data: { destination: sub.stripeConnectAccountId }}),
           metadata: { leaselyPaymentId: String(paymentId), crmTenantId: String(tenant.id) },
         };
-        if (platformFeeCents > 0) {
+        if (!direct && platformFeeCents > 0) {
           paymentIntentData.application_fee_amount = platformFeeCents;
         }
 
@@ -1687,7 +1692,7 @@ export const appRouter = router({
           ...(enableAch && {
             payment_method_options: {
               us_bank_account: {
-                financial_connections: { permissions: ["payment_method", "balances"] },
+                financial_connections: { permissions: ["payment_method"] },
                 verification_method: "automatic" as const,
               },
             },
@@ -1709,7 +1714,7 @@ export const appRouter = router({
           success_url: `${APP_URL}/pay/rent/${input.token}/success?session_id={CHECKOUT_SESSION_ID}`,
           cancel_url: `${APP_URL}/pay/rent/${input.token}`,
           metadata: { leaselyPaymentId: String(paymentId),...(period?{rentPeriodId:String(period.id)}:{}) },
-        });
+        },direct);
 
         await updatePaymentStatus(paymentId, "pending", session.id, undefined);
         return { sessionUrl: session.url, paymentId };
@@ -6530,7 +6535,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
           const stripe = getStripe();
           if (stripe) {
             try {
-              await stripe.subscriptions.cancel(existing.stripeSubscriptionId);
+              await stripe.subscriptions.cancel(existing.stripeSubscriptionId,{},await cancellationAccount(existing.landlordUserId));
             } catch (err: any) {
               const msg = err?.message ?? String(err);
               if (!/No such|canceled/i.test(msg)) {
@@ -6758,6 +6763,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
         if (!sub?.stripeConnectAccountId || sub.stripeConnectStatus !== "active") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Landlord has not set up payments yet — please contact them." });
         }
+        const direct = await rentAccount(lease.landlordUserId,sub.stripeConnectAccountId);
         const stripe = getStripe();
         if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured" });
 
@@ -6810,7 +6816,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
             // the tenant's bank isn't Plaid-supported.
             us_bank_account: {
               financial_connections: {
-                permissions: ["payment_method", "balances"],
+                permissions: ["payment_method"],
               },
               verification_method: "automatic" as const,
             },
@@ -6819,8 +6825,8 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
           customer_email: lease.tenantEmail,
           line_items: lineItems,
           subscription_data: {
-            application_fee_percent: applicationFeePercent,
-            transfer_data: { destination: sub.stripeConnectAccountId },
+            ...(!direct && {application_fee_percent: applicationFeePercent}),
+            ...(!direct && {transfer_data: { destination: sub.stripeConnectAccountId }}),
             metadata: {
               leaselyLeaseId: String(lease.id),
               landlordUserId: String(lease.landlordUserId),
@@ -6832,7 +6838,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
             leaselyLeaseId: String(lease.id),
             leaselyAutopaySetup: "true",
           },
-        });
+        },direct);
 
         return { sessionUrl: session.url };
       }),

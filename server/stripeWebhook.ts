@@ -1,3 +1,5 @@
+import {validRentEvent} from "./directRent";
+import {getUserSubscription} from "./db";
 import {recordCheckout} from "./rentSettlement";
 /**
  * Stripe Webhook Handler
@@ -25,7 +27,7 @@ function getStripe(): Stripe | null {
 export function registerStripeWebhook(app: Express) {
   // MUST use express.raw before express.json for signature verification
   app.post(
-    "/api/stripe/webhook",
+    ["/api/stripe/webhook","/api/stripe/rent-events"],
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (req: any, res: Response, next: any) => {
       // Only apply raw body parsing to this route
@@ -44,7 +46,8 @@ export function registerStripeWebhook(app: Express) {
     },
     async (req: Request & { rawBody?: string }, res: Response) => {
       const stripe = getStripe();
-      const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+      const direct = req.path === "/api/stripe/rent-events";
+      const webhookSecret = direct ? process.env.STRIPE_RENT_WEBHOOK_SECRET : process.env.STRIPE_WEBHOOK_SECRET;
 
       if (!stripe || !webhookSecret) {
         console.error("[Webhook] Stripe not configured");
@@ -66,6 +69,8 @@ export function registerStripeWebhook(app: Express) {
         return res.status(400).json({ error: `Webhook Error: ${msg}` });
       }
 
+      if (direct ? !validRentEvent(event.account,event.livemode) : !!event.account)
+        return res.json({ignored:true});
       // Handle test events
       if (event.id.startsWith("evt_test_")) {
         console.log("[Webhook] Test event detected, returning verification response");
@@ -84,6 +89,11 @@ export function registerStripeWebhook(app: Express) {
               const status=rentResult(session.payment_status,event.type);
               if(status)await recordCheckout(session,status,new Date(event.created*1000));
               break;
+            }
+            if(direct){
+              if(session.metadata?.leaselyAutopaySetup!=="true" || !session.metadata.leaselyLeaseId) break;
+              const lease=await getLeaseById(Number(session.metadata.leaselyLeaseId));
+              if(!lease || (await getUserSubscription(lease.landlordUserId))?.stripeConnectAccountId!==event.account) break;
             }
             if(session.payment_status!=="paid")break;
             const leaseId = session.metadata?.leaselyLeaseId;
@@ -119,12 +129,12 @@ export function registerStripeWebhook(app: Express) {
           case "customer.subscription.deleted": {
             const sub = event.data.object as Stripe.Subscription;
             await handleSubscriptionCancelled(sub);
-            await handleSubscriptionChange(sub);
+            if(!direct) await handleSubscriptionChange(sub);
             break;
           }
           case "customer.subscription.updated": {
             const sub = event.data.object as Stripe.Subscription;
-            await handleSubscriptionChange(sub);
+            if(!direct) await handleSubscriptionChange(sub);
             break;
           }
           default:

@@ -1,3 +1,4 @@
+import {managerSalesOpen} from "@shared/launch";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Redirect, Route, Switch } from "wouter";
@@ -144,7 +145,7 @@ function Router() {
         <Route path="/verify-email" component={VerifyEmail} />
 
         {/* Public */}
-        <Route path="/" component={Home} />
+        <Route path="/" component={managerSalesOpen ? Home : MobileHome} />
         <Route path="/apply/:listingId" component={PublicApplication} />
         <Route path="/welcome" component={Welcome} />
         <Route path="/pro-setup" component={ProSetup} />
@@ -276,8 +277,8 @@ function Router() {
         {/* Public marketing */}
         <Route path="/compare" component={Compare} />
         <Route path="/support" component={Support} />
-        <Route path="/pricing" component={Pricing} />
-        <Route path="/pro" component={ProPage} />
+        <Route path="/pricing" component={managerSalesOpen ? Pricing : MobileHome} />
+        <Route path="/pro" component={managerSalesOpen ? ProPage : MobileHome} />
         <Route path="/fees" component={FeeSchedule} />
 
         {/* Legal */}

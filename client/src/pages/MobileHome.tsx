@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { Building2, Briefcase, KeyRound, Search, Loader2, ChevronRight } from "lucide-react";
+import { Building2, KeyRound, Search, Loader2, ChevronRight } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { LOGO_URL } from "@/lib/brand";
@@ -22,7 +22,7 @@ export default function MobileHome() {
       if (roles.isLoading) return;
       const accountType = (user as { accountType?: string | null }).accountType;
       if (user.role === "admin" || accountType === "landlord" || roles.data?.isPropertyManager) navigate("/dashboard", { replace: true });
-      else if (accountType === "renter") navigate("/marketplace", { replace: true });
+      else if (accountType === "renter") navigate("/tenant/login", { replace: true });
       else navigate("/onboarding", { replace: true });
       return;
     }
@@ -38,20 +38,19 @@ export default function MobileHome() {
   }
 
   const choices = [
-    { href: "/login", icon: Building2, title: "I own rentals", desc: "Rent, leases, applicants, repairs" },
-    { href: "/login", icon: Briefcase, title: "I manage properties", desc: "Property managers working for owners" },
-    { href: "/tenant/login", icon: KeyRound, title: "I'm a tenant", desc: "Pay rent and request repairs" },
+    { href: "/tenant/login", icon: KeyRound, title: "Pay rent", desc: "Sign in with your invited email to pay Red Rock Property Group or request repairs." },
+    { href: "/login", icon: Building2, title: "Manager sign in", desc: "Manage rentals, leases and payments" },
   ];
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       <div className="bg-[#0F1F4B] px-6 pt-10 pb-12 text-center rounded-b-[28px]">
         <img src={LOGO_URL} alt="Keycove" className="h-16 mx-auto mb-4" style={{ filter: "brightness(0) invert(1)" }} />
-        <h1 className="text-white text-2xl font-bold leading-tight">Your rentals, in your pocket</h1>
-        <p className="text-indigo-200 text-sm mt-2">Rent, leases, applicants and repairs, with alerts the moment something happens.</p>
+        <h1 className="text-white text-2xl font-bold leading-tight">Keycove</h1>
+        <p className="text-indigo-200 text-sm mt-2">Tenant portal · Red Rock Property Group</p>
       </div>
 
-      <div className="px-5 -mt-6 space-y-3 flex-1">
+      <div className="px-5 -mt-6 space-y-3 flex-1 w-full max-w-xl mx-auto">
         {choices.map((c) => (
           <Link key={c.title} href={c.href} className="flex items-center gap-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 active:scale-[.99] transition">
               <span className="h-11 w-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">

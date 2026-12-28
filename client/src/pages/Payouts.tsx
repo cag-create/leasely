@@ -82,16 +82,16 @@ export default function Payouts() {
         ) : owner.isError ? <p>Banking settings unavailable. Refresh to try again.</p> : owner.data ? (
           <section className="rounded-2xl border bg-white p-5 sm:p-8 space-y-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Rent deposits</p>
-            <h2 className="text-xl font-bold text-slate-900">Redrock Property Group</h2>
+            <h2 className="text-xl font-bold text-slate-900">Red Rock Property Group</h2>
             {isActive ? <>
               <p className="text-emerald-700">Stripe payments and payouts enabled · ending {status?.accountId?.slice(-4)}</p>
               <a href="https://dashboard.stripe.com/" className="underline">Manage deposits in Stripe</a>
             </> : <>
-              <p className="text-sm text-slate-700">Online rent collection is paused. Use your existing Redrock Stripe account. Keycove will only accept the configured account for rent deposits.</p>
+              <p className="text-sm text-slate-700">Online rent collection is paused. Use your existing Red Rock Stripe account. Stripe will process rent directly on this account. Keycove collects no platform fee.</p>
               <ol className="list-decimal pl-5 text-sm space-y-3">
                 <li>{owner.data.verified ? "Your email is verified." : <a className="underline" href="/dashboard">Verify your email from the dashboard</a>}</li>
-                <li>{owner.data.configured ? "Stripe connection settings are ready." : "Setup pending. Confirm Redrock’s account ID and configure the Keycove Stripe Connect client and redirect address."}</li>
-                <li>Select Redrock Property Group in Stripe and review the requested read and write access before approving.</li>
+                <li>{owner.data.configured ? "Stripe connection settings are ready." : "Setup pending. Confirm Red Rock’s account ID and configure the Keycove Stripe Connect client, redirect address and rent webhook."}</li>
+                <li>Select Red Rock Property Group in Stripe and review the requested read and write access before approving.</li>
               </ol>
               {owner.data.configured && owner.data.verified && !status?.accountId ?
                 <Button asChild><a href="/api/stripe/owner/start">Connect existing Stripe account</a></Button> :

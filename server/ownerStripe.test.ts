@@ -1,3 +1,4 @@
+import { validRentEvent } from "./directRent";
 import { expect, it, afterEach, vi } from "vitest";
 import {
   eligibleDestination,
@@ -18,7 +19,8 @@ it("requires the configured administrator", () => {
   );
 });
 it("rejects test credentials and the platform as recipient", () => {
-  vi.stubEnv("STRIPE_CONNECT_CLIENT_ID", "ca_123")
+  vi.stubEnv("STRIPE_RENT_WEBHOOK_SECRET", "whsec_fixture")
+    .stubEnv("STRIPE_CONNECT_CLIENT_ID", "ca_123")
     .stubEnv("REDROCK_STRIPE_ACCOUNT_ID", "acct_A")
     .stubEnv("STRIPE_PLATFORM_ACCOUNT_ID", "acct_A")
     .stubEnv("STRIPE_SECRET_KEY", "sk_live_fixture");
@@ -50,4 +52,11 @@ it("accepts only a matching active standard account", () => {
       "acct_A"
     )
   ).toBe(false);
+});
+it("ignores unrelated Stripe events", () => {
+  vi.stubEnv("REDROCK_STRIPE_ACCOUNT_ID", "acct_RedRock");
+  expect(validRentEvent("acct_RedRock", true)).toBe(true);
+  expect(validRentEvent("acct_RedRock", false)).toBe(false);
+  expect(validRentEvent("acct_Other", true)).toBe(false);
+  expect(validRentEvent(undefined, true)).toBe(false);
 });

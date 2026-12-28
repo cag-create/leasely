@@ -1,3 +1,4 @@
+import {managerSalesOpen} from "@shared/launch";
 /**
  * Native-app detection that does NOT import @capacitor/core, so the web bundle
  * stays untouched. The Capacitor native bridge injects `window.Capacitor`
@@ -31,7 +32,7 @@ export function isIosApp(): boolean {
  * Rent / deposit / HOA payments are real-world services and stay available.
  */
 export function canSellProHere(): boolean {
-  return !isNativeApp();
+  return managerSalesOpen && !isNativeApp();
 }
 
 /** Routes that sell Pro. The native shell redirects away from them. */

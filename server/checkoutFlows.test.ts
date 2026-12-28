@@ -24,6 +24,11 @@ afterEach(() => {
   create.mockClear();
 });
 function setup() {
+  vi.stubEnv("OWNER_EMAIL", "owner@example.org");
+  vi.spyOn(db, "getUserById").mockResolvedValue({
+    role: "user",
+    email: "other@example.org",
+  } as any);
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_simulated");
   vi.stubEnv("JWT_SECRET", "fixture");
   vi.spyOn(db, "getUserSubscription").mockResolvedValue({
@@ -88,13 +93,48 @@ it("blocks duplicate Pro purchase", async () => {
   });
   expect(create).not.toHaveBeenCalled();
 });
-it("sends a free landlord to subscription checkout with their own ID", async () => {
+it("pauses Pro sales", async () => {
   setup();
   vi.mocked(db.getUserSubscription).mockResolvedValue(undefined);
-  await caller.marketplace.createProCheckout();
-  expect(create.mock.calls[0][0]).toMatchObject({
-    mode: "subscription",
-    client_reference_id: "23",
-    subscription_data: { metadata: { user_id: "23", product: "keycove_pro" } },
+  await expect(caller.marketplace.createProCheckout()).rejects.toMatchObject({
+    code: "FORBIDDEN",
   });
+  expect(create).not.toHaveBeenCalled();
+});
+it("charges Red Rock directly without transfers or app fees and fails closed on configuration loss", async () => {
+  setup();
+  vi.mocked(db.getUserById).mockResolvedValue({
+    role: "admin",
+    email: "owner@example.org",
+    emailVerified: 1,
+  } as any);
+  vi.mocked(db.getUserSubscription).mockResolvedValue({
+    tier: "paid",
+    stripeConnectStatus: "active",
+    stripeConnectAccountId: "acct_RedRock",
+  } as any);
+  vi.stubEnv("STRIPE_CONNECT_CLIENT_ID", "ca_123")
+    .stubEnv("REDROCK_STRIPE_ACCOUNT_ID", "acct_RedRock")
+    .stubEnv("STRIPE_SECRET_KEY", "sk_live_fixture");
+  const { token } = await caller.crm.getRentLink({ crmTenantId: 7 });
+  const pay = () =>
+    caller.marketplace.createCrmRentPaymentSession({
+      token,
+      amountDollars: 1500,
+      rentPeriodId: 8,
+    });
+  await expect(pay()).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  expect(create).not.toHaveBeenCalled();
+  vi.stubEnv("STRIPE_RENT_WEBHOOK_SECRET", "whsec_fixture");
+  await pay();
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ mode: "payment" }),
+    { stripeAccount: "acct_RedRock" }
+  );
+  expect(create.mock.calls[0][0].payment_intent_data).not.toHaveProperty(
+    "application_fee_amount"
+  );
+  expect(create.mock.calls[0][0].payment_intent_data).not.toHaveProperty(
+    "transfer_data"
+  );
 });

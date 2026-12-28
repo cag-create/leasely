@@ -1,3 +1,4 @@
+import { cancellationAccount } from "../directRent";
 /**
  * Daily lease-expiry sweeper.
  *
@@ -77,7 +78,7 @@ export async function runLeaseExpirySweep(): Promise<{ expired: number; subsCanc
       // "expired" UI state AND active billing.
       if (stripe && lease.stripeSubscriptionId) {
         try {
-          await stripe.subscriptions.cancel(lease.stripeSubscriptionId);
+          await stripe.subscriptions.cancel(lease.stripeSubscriptionId,{},await cancellationAccount(lease.landlordUserId));
           subsCanceled++;
         } catch (subErr: any) {
           // "No such subscription" or "already canceled" — both benign.

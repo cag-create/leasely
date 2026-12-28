@@ -18,6 +18,7 @@ export function existingAccountConfig() {
   const client = process.env.STRIPE_CONNECT_CLIENT_ID;
   const target = process.env.REDROCK_STRIPE_ACCOUNT_ID;
   if (
+    process.env.STRIPE_RENT_WEBHOOK_SECRET?.startsWith("whsec_") &&
     client &&
     /^ca_[a-zA-Z0-9]+$/.test(client) &&
     target &&
