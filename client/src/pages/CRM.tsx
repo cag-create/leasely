@@ -307,7 +307,7 @@ export default function CRM() {
     <DashboardLayout>
       <div className="max-w-7xl mx-auto px-4 py-8">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
               <Building2 className="w-8 h-8 text-[#1B4332]" />
@@ -334,9 +334,9 @@ export default function CRM() {
         )}
 
         {/* Stats */}
-        <div className="grid grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
           <Card>
-            <CardContent className="pt-4 pb-4 flex items-center gap-3">
+            <CardContent className="py-4 px-3 sm:px-5 flex flex-wrap items-center gap-2">
               <Building2 className="w-7 h-7 text-[#1B4332]" />
               <div>
                 <div className="text-2xl font-bold">{properties?.length ?? 0}</div>
@@ -345,7 +345,7 @@ export default function CRM() {
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="pt-4 pb-4 flex items-center gap-3">
+            <CardContent className="py-4 px-3 sm:px-5 flex flex-wrap items-center gap-2">
               <Home className="w-7 h-7 text-blue-600" />
               <div>
                 <div className="text-2xl font-bold">{totalUnits}</div>
@@ -354,7 +354,7 @@ export default function CRM() {
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="pt-4 pb-4 flex items-center gap-3">
+            <CardContent className="py-4 px-3 sm:px-5 flex flex-wrap items-center gap-2">
               <Users className="w-7 h-7 text-purple-600" />
               <div>
                 <div className="text-2xl font-bold">{allTenants?.length ?? 0}</div>
@@ -363,7 +363,7 @@ export default function CRM() {
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="pt-4 pb-4 flex items-center gap-3">
+            <CardContent className="py-4 px-3 sm:px-5 flex flex-wrap items-center gap-2">
               <CheckCircle2 className="w-7 h-7 text-green-600" />
               <div>
                 <div className="text-2xl font-bold">{occupancyRate}%</div>
@@ -373,10 +373,10 @@ export default function CRM() {
           </Card>
         </div>
 
-        <div className="grid grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Properties List */}
-          <div className="col-span-4">
-            <div className="flex items-center justify-between mb-3">
+          <div className="min-w-0 lg:col-span-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h2 className="font-semibold text-gray-800">Properties</h2>
               <div className="flex items-center gap-2">
               <Button size="sm" variant="outline" className="gap-1" onClick={() => navigate("/move-to-keycove")} title="Bulk-import your buildings, renters & existing leases from AppFolio, Buildium, RentRedi, Yardi or a spreadsheet">
@@ -500,7 +500,7 @@ export default function CRM() {
           </div>
 
           {/* Detail Panel */}
-          <div className="col-span-8">
+          <div className="min-w-0 lg:col-span-8">
             {!selectedProperty ? (
               <Card className="h-full flex items-center justify-center py-24">
                 <CardContent className="text-center">
