@@ -62,7 +62,7 @@ export default function MyListings() {
             <h1 className="text-2xl sm:text-3xl font-black text-gray-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
               My Listings
             </h1>
-            <p className="text-sm text-gray-500 mt-1">Manage every property you've listed on Keycove.</p>
+            <p className="text-sm text-gray-500 mt-1">Manage your rentals here. <a href="/buyers" className="text-indigo-700 underline">Purchase listings and buyer applications</a></p>
           </div>
           <div className="flex gap-2 w-full sm:w-auto">
             <Link href="/import-listings" className="flex-1 sm:flex-initial">

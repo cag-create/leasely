@@ -211,6 +211,9 @@ export function BuyerDesk() {
         <a className="underline" href="/applications">
           Rental applications
         </a>
+        <a className="underline ml-4" href="/agreements">
+          Contracts &amp; leases
+        </a>
         <h1 className="text-2xl font-bold">Buyer applications</h1>
         <p>
           Create a private link first. Publish only when you’re ready for
@@ -357,6 +360,11 @@ export function BuyerDesk() {
                   </form>
                 </>
               )}
+              <Button variant="outline" asChild>
+                <a href={"/agreements?offer=" + o.code}>
+                  Upload purchase contract
+                </a>
+              </Button>
               <h3 className="font-semibold">
                 Applications ({requests.length})
               </h3>

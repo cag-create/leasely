@@ -68,6 +68,9 @@ const AdminPage           = lazyWithRetry(() => import("./pages/AdminPage"));
 const AdminStripeSmoke    = lazyWithRetry(() => import("./pages/AdminStripeSmoke"));
 const AdminLeaseTemplates = lazyWithRetry(() => import("./pages/AdminLeaseTemplates"));
 const RentalApplications  = lazyWithRetry(() => import("./pages/RentalApplications"));
+const DealFiles=lazyWithRetry(()=>import("./pages/DealFiles"));
+const ReceiveFile=lazyWithRetry(()=>import("./pages/DealFiles").then(m=>({default:m.ReceiveFile})));
+const BuyMarketplace=lazyWithRetry(()=>import("./pages/BuyMarketplace"));
 const BuyerApplication=lazyWithRetry(()=>import("./pages/Buyers"));
 const BuyerDesk=lazyWithRetry(()=>import("./pages/Buyers").then(m=>({default:m.BuyerDesk})));
 const PublicApplication   = lazyWithRetry(() => import("./pages/PublicApplication"));
@@ -148,6 +151,8 @@ function Router() {
 
         {/* Public */}
         <Route path="/" component={managerSalesOpen ? Home : MobileHome} />
+        <Route path="/agreements">{()=><ProGate featureName="Contracts and leases"><DealFiles/></ProGate>}</Route>
+        <Route path="/buyer-document" component={ReceiveFile}/>
         <Route path="/buy/:code" component={BuyerApplication} />
         <Route path="/buyers">{()=><ProGate featureName="Buyer applications"><BuyerDesk/></ProGate>}</Route>
         <Route path="/apply/:listingId" component={PublicApplication} />
@@ -164,6 +169,7 @@ function Router() {
         <Route path="/import-portfolio">{() => <Redirect to="/move-to-keycove" />}</Route>
         <Route path="/sign/:token" component={SignLease} />
         <Route path="/marketplace" component={Marketplace} />
+        <Route path="/marketplace/buy" component={BuyMarketplace} />
         <Route path="/marketplace/map" component={MapViewPage} />
         <Route path="/listing/:id" component={ListingDetail} />
 

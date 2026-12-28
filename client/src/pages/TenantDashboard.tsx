@@ -1,3 +1,4 @@
+import {savePDF} from "@/lib/dealPdf";
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ export default function TenantDashboard() {
     }
   }, []);
 
+  const downloadFile=trpc.tenant.getPortalFile.useMutation({onSuccess:savePDF,onError:e=>toast.error(e.message)});
   const stableToken = useMemo(() => ({ sessionToken: sessionToken ?? "" }), [sessionToken]);
 
   const { data, isLoading, error } = trpc.tenant.getPortalData.useQuery(stableToken, {
@@ -241,6 +243,7 @@ export default function TenantDashboard() {
           </div>
         </div>
 
+        {data?.documents?.map(d=><section key={d.id} className="bg-white rounded-xl border p-4 mb-4 space-y-2 break-words"><h2 className="font-bold">{d.label}</h2><p>{d.property}</p><Button disabled={downloadFile.isPending} onClick={()=>downloadFile.mutate({...stableToken,id:d.id})}>Download lease PDF</Button></section>)}
         {data?.moveIns?.map(m=><section key={m.id} className="rounded-xl border bg-white p-5 mb-4"><h2 className="font-bold">Key pickup approved</h2><p>{m.address}</p><p className="whitespace-pre-wrap break-words mt-2">{m.instructions}</p></section>)}
         {data?.moveInStatus && <p className="p-4 bg-white rounded-xl mb-4">{data.moveInStatus==="processing"?"Payment submitted. Please wait for confirmation and do not pay again.":data.moveInStatus==="paid"?"Payment received. Key pickup is awaiting landlord approval.":data.moveInStatus==="tenant_signed"?"Waiting for landlord countersignature.":"Review your move-in payment before setting up autopay."}</p>}
         {data?.autoRent&&!data.moveInStatus&&<p className="rounded-xl border bg-white p-4 mb-4">Monthly rent autopay is active.</p>}

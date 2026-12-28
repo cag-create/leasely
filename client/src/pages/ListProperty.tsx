@@ -326,7 +326,8 @@ export default function ListProperty() {
           <Badge className="mb-3" style={{ background: `${ACCENT}15`, color: ACCENT, border: "none" }}>
             {tierData?.tier === "free" ? "Free Listing" : "Pro Listing"}
           </Badge>
-          <h1 className="text-3xl font-black text-gray-900">List Your Property</h1>
+          <h1 className="text-3xl font-black text-gray-900">List a rental</h1>
+          <a className="inline-block text-indigo-700 underline my-3" href="/buyers">Selling instead? List a wrap, homestead purchase or other financing option</a>
           <p className="text-gray-500 mt-2">
             {tierData?.tier === "free"
               ? "Your first listing is completely free — no credit card required."

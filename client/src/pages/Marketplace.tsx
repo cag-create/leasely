@@ -1,3 +1,4 @@
+import {MarketTabs} from "./BuyMarketplace";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -190,7 +191,7 @@ export default function Marketplace() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Navbar />
+      <Navbar /><MarketTabs/>
 
       {/* Page Header */}
       <div className="bg-white border-b">

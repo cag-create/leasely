@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, tinyint, float, uniqueIndex } from "drizzle-orm/mysql-core";
+import { mediumtext, int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, tinyint, float, uniqueIndex } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
@@ -1752,4 +1752,19 @@ export const buyerRequests=mysqlTable("buyer_requests",{
  address:varchar("address",{length:300}).notNull(),phone:varchar("phone",{length:40}).notNull(),
  down:decimal("down",{precision:13,scale:2}).notNull(),monthly:decimal("monthly",{precision:13,scale:2}).notNull(),income:decimal("income",{precision:13,scale:2}).notNull(),
  proposal:text("proposal").notNull(),reviewed:tinyint("reviewed").notNull().default(0),created:timestamp("created").notNull().defaultNow()
+});
+
+// Separate from executable leases. Only an explicit share grants recipient access.
+export const dealFiles=mysqlTable("deal_files",{
+ id:int("id").autoincrement().primaryKey(),
+ owner:int("owner").notNull(),
+ offer:varchar("offer",{length:40}),
+ lease:int("lease"),
+ label:varchar("label",{length:140}).notNull(),
+ category:varchar("category",{length:60}).notNull(),
+ content:mediumtext("content").notNull(),
+ recipient:varchar("recipient",{length:320}),
+ accessDigest:varchar("accessDigest",{length:64}),
+ expires:timestamp("expires"),
+ created:timestamp("created").notNull().defaultNow()
 });

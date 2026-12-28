@@ -653,6 +653,7 @@ export default function Leases() {
             <p className="text-gray-500 mt-1">Built-in {approvedStatesShort()} leases or upload your own — create, send, and track e-signatures</p>
           </div>
           <div className="flex gap-2 flex-wrap">
+            <Button variant="outline" asChild><a href="/agreements">Contracts &amp; leases</a></Button>
             <Link href="/move-to-keycove">
               <Button variant="outline" className="gap-2">
                 <Upload className="w-4 h-4" /> Import Tenants

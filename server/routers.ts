@@ -1,3 +1,4 @@
+import {dealFiles,portalFiles,portalFile} from "./dealFiles";
 import {buyers} from "./buyers";
 import {signingToken,requireSigningLink} from "./leases/signLink";
 import {deriveEndDate,termMonths} from "./leases/states/compute";
@@ -704,7 +705,7 @@ const NO_LEASE_DOCUMENT_MESSAGE =
   "Attach the lease document first: create it from a state template or upload your own lease, then send it.";
 
 export const appRouter = router({
-  buyers,
+  buyers,dealFiles,
   operations,
   system: systemRouter,
   // Lease document + template system (Phase 2). Distinct from the existing
@@ -3387,6 +3388,12 @@ export const appRouter = router({
       return {sent};
     }),
     /** Get tenant portal data by session token (from localStorage) */
+    getPortalFile: publicProcedure.input(z.object({sessionToken:z.string(),id:z.number().int().positive()})).mutation(async({input})=>{
+      const session=verifyTenantToken(input.sessionToken);
+      const tenant=session?await getTenantById(session.id):undefined;
+      if(!tenant)throw new TRPCError({code:"UNAUTHORIZED"});
+      return portalFile(tenant.landlordUserId,tenant.email,input.id);
+    }),
     getPortalData: publicProcedure.input(z.object({
       sessionToken: z.string(),
     })).query(async ({ input }) => {
@@ -3424,7 +3431,7 @@ export const appRouter = router({
         if(row.dueDate>today){nextDue??=row.dueDate;continue}
         rentDueCents+=rent;lateFeeCents+=fee;unpaidPeriods++;
       }
-      return {autoRent,moveIns,moveInStatus:pending?.stripeSubscriptionId&&canCollect(pending)?"processing":pending?.status,payPath:!pending&&autoRent&&!rentDueCents&&!lateFeeCents?null:payPath,nextDue,repairs,tenant:publicTenant(tenant),payments:myPayments,balanceCents:rentDueCents+lateFeeCents,rentDueCents,lateFeeCents,unpaidPeriods};
+      return {documents:await portalFiles(tenant.landlordUserId,tenant.email),autoRent,moveIns,moveInStatus:pending?.stripeSubscriptionId&&canCollect(pending)?"processing":pending?.status,payPath:!pending&&autoRent&&!rentDueCents&&!lateFeeCents?null:payPath,nextDue,repairs,tenant:publicTenant(tenant),payments:myPayments,balanceCents:rentDueCents+lateFeeCents,rentDueCents,lateFeeCents,unpaidPeriods};
     }),
     /** Landlord: list all tenants they've invited */
     listTenants: protectedProcedure.query(async ({ ctx }) => {
