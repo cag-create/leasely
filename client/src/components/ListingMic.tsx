@@ -27,6 +27,8 @@ type Recognition = {
   }) => void;
   onerror: (e: { error: string }) => void;
   onend: () => void;
+  onaudiostart: () => void;
+  onspeechstart: () => void;
 };
 type Engine = new () => Recognition;
 export default function ListingMic({
@@ -98,6 +100,7 @@ function SpeechPanel({
     scope === "message" ? "body" : "auto"
   );
   const [text, setText] = useState("");
+  const [activity, setActivity] = useState("");
   const [live, setLive] = useState(false);
   const [error, setError] = useState("");
   const edited = useRef(false);
@@ -112,7 +115,13 @@ function SpeechPanel({
   );
   useEffect(() => {
     if (!live) return;
-    const end = () => engine.current?.stop();
+    const end = () => {
+      try {
+        engine.current?.stop();
+      } catch {
+        engine.current?.abort();
+      }
+    };
     const hide = () => {
       if (document.hidden) end();
     };
@@ -142,18 +151,31 @@ function SpeechPanel({
       r.lang = "en-US";
       r.interimResults = false;
       r.continuous = true;
+      let heard = false;
+      setActivity("Starting microphone…");
+      r.onaudiostart = () => {
+        if (engine.current === r) setActivity("Microphone active. Speak now.");
+      };
+      r.onspeechstart = () => {
+        if (engine.current === r) setActivity("Speech detected.");
+      };
       r.onresult = e => {
         if (engine.current !== r) return;
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const entry = e.results[i];
           if (entry.isFinal) {
             const phrase = entry[0].transcript;
+            if (phrase.trim()) heard = true;
             setText(old => [old, phrase].join(" ").trim());
           }
         }
       };
       r.onend = () => {
         if (engine.current === r) {
+          if (!heard)
+            setError(
+              "No words recognized. Check your microphone, then try again."
+            );
           engine.current = null;
           setLive(false);
         }
@@ -162,10 +184,24 @@ function SpeechPanel({
         if (engine.current !== r) return;
         engine.current = null;
         setLive(false);
+        const messages: Record<string, string> = {
+          "not-allowed":
+            "Allow microphone access for this site and browser in device settings.",
+          "service-not-allowed":
+            "Your browser blocked its speech service. Check speech recognition permissions.",
+          network:
+            "The browser couldn’t reach its speech service. Check your connection.",
+          "no-speech":
+            "No speech detected. Check your microphone and speak closer to it.",
+          "audio-capture":
+            "The browser couldn’t open the microphone. Check the input device and other apps.",
+          aborted: "Listening was interrupted.",
+          "language-not-supported":
+            "English (US) speech recognition is unavailable on this device.",
+        };
         setError(
-          e.error === "not-allowed"
-            ? "Enable microphone access in your browser or use keyboard dictation."
-            : "Speech recognition stopped. Try again or dictate with your keyboard."
+          (messages[e.error] || "Speech recognition stopped.") +
+            " Retry or use keyboard dictation below."
         );
       };
       r.start();
@@ -248,6 +284,7 @@ function SpeechPanel({
             ? "Your browser may send audio to its speech service. Keycove doesn’t store audio."
             : "Use your keyboard’s microphone to dictate in the box below."}
         </p>
+        {live && <p className="font-semibold">{activity}</p>}
         {error && <p className="text-rose-800">{error}</p>}
       </div>
       <textarea
