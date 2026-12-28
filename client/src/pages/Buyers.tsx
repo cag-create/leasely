@@ -1,3 +1,4 @@
+import {Conversation,PortalLink} from "./ApplicantInbox";
 import { MapView } from "@/components/Map";
 import { PrivateTerms } from "./PurchaseTerms";
 import { useState } from "react";
@@ -48,6 +49,7 @@ export default function BuyerApplication() {
         </div>
       </header>
       <div className="max-w-2xl mx-auto p-4 space-y-4">
+        {offer && <PortalLink/>}
         {send.isSuccess ? (
           <section className={box}>
             <CheckCircle2 className="text-teal-600" />
@@ -437,7 +439,7 @@ export function BuyerDesk() {
                         ? "Reviewed"
                         : "New"}
                   </summary>
-                  <p>{r.address}</p>
+                  <Conversation kind="buyer" id={r.id}/><p>{r.address}</p>
                   <p>
                     {r.email} {r.phone}
                   </p>

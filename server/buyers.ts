@@ -1,3 +1,4 @@
+import {invitation} from "./applicantInvite";
 import { buyerWork } from "./buyerWork";
 import { knownPoint } from "./census";
 import { randomBytes } from "node:crypto";
@@ -221,7 +222,7 @@ export const buyers = router({
           origin +
           "/buy/" +
           offer.code +
-          "'>Open buyer application</a>",
+          "'>Open buyer application</a>"+invitation,
       });
       if (!sent)
         throw new TRPCError({

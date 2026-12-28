@@ -1,3 +1,5 @@
+import {applicantInbox} from "./applicantInbox";
+import {invitation} from "./applicantInvite";
 import {standalone,redrockClient} from "./redrock";
 import {applicationKey,applicationListing,rentalAlert} from "./rentalAccess";
 import {rentalTerms} from "../shared/rentalTerms";
@@ -711,7 +713,7 @@ const NO_LEASE_DOCUMENT_MESSAGE =
   "Attach the lease document first: create it from a state template or upload your own lease, then send it.";
 
 export const appRouter = router({
-  buyers,dealFiles,purchaseTerms,
+  applicantInbox,buyers,dealFiles,purchaseTerms,
   operations,
   system: systemRouter,
   // Lease document + template system (Phase 2). Distinct from the existing
@@ -3633,7 +3635,7 @@ export const appRouter = router({
       const listing=await getListingById(input.listingId);
       if(!listing||listing.userId!==ctx.user.id||!["active","private"].includes(listing.status)) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Select an active or private listing."});
       const url=(process.env.VITE_APP_URL??"https://keycove.net")+"/apply/"+listing.id+"?type="+input.formType+"&amp;state="+encodeURIComponent(listing.state??"")+(listing.status==="private"?"&amp;key="+applicationKey(listing.id,listing.userId):"");
-      const sent=await sendEmail({to:input.email,subject:"Keycove rental application",html:"<p>You've been invited to apply for "+escapeText(listing.address??"a rental")+".</p><a href='"+url+"'>Open rental application</a>"});
+      const sent=await sendEmail({to:input.email,subject:"Keycove rental application",html:"<p>You've been invited to apply for "+escapeText(listing.address??"a rental")+".</p><a href='"+url+"'>Open rental application</a>"+invitation});
       if(!sent) throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Email was not accepted. Please retry."});
       return {success:true};
     }),

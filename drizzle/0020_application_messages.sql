@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS application_messages (
+ id INT AUTO_INCREMENT PRIMARY KEY,
+ kind VARCHAR(8) NOT NULL,
+ applicationId INT NOT NULL,
+ owner INT NOT NULL,
+ participant VARCHAR(320) NOT NULL,
+ fromOwner TINYINT NOT NULL,
+ body TEXT NOT NULL,
+ sent TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX thread (kind, applicationId, owner, id)
+) DEFAULT CHARSET=utf8mb4;

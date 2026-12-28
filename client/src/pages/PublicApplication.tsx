@@ -1,3 +1,4 @@
+import {PortalLink} from "./ApplicantInbox";
 import {rentalTerms} from "@shared/rentalTerms";
 import { useState } from "react";
 import { useParams } from "wouter";
@@ -163,7 +164,7 @@ export default function PublicApplication() {
           <h2 className="text-2xl font-black text-white mb-3" style={{ fontFamily: 'Outfit, sans-serif' }}>Application Submitted!</h2>
           <p className="text-white/60 mb-2">Your application for <span className="text-white font-semibold">{listing.title}</span> has been received.</p>
           <p className="text-white/40 text-sm">The landlord will review your application and contact you at <span className="text-white/60">{form.applicantEmail}</span>.</p>
-          <div className="mt-8 p-4 rounded-2xl" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>
+          <PortalLink/><div className="mt-8 p-4 rounded-2xl" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>
             <p className="text-white/40 text-xs">Powered by</p>
             <p className="text-white font-black text-lg" style={{ fontFamily: 'Outfit, sans-serif' }}>Keycove™</p>
           </div>
@@ -174,7 +175,7 @@ export default function PublicApplication() {
 
   return (
     <div className="min-h-screen" style={{ background: "linear-gradient(135deg, #0a1628 0%, #0d1f3c 100%)" }}>
-      {/* Header */}
+      <div className="max-w-2xl mx-auto px-4 pt-1"><PortalLink/></div>{/* Header */}
       <div className="sticky top-0 z-10 border-b border-white/10 backdrop-blur-md" style={{ background: "rgba(10,22,40,0.9)" }}>
         <div className="max-w-2xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between mb-3">

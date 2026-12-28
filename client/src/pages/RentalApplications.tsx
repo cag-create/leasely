@@ -1,3 +1,4 @@
+import {Conversation} from "./ApplicantInbox";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -579,6 +580,7 @@ function ReceivedApplications({
                 {/* Expanded detail */}
                 {selectedApp === app.id && (
                   <div className="mt-4 pt-4 border-t-2 border-primary/30 space-y-4 bg-muted/30 -mx-4 -mb-4 px-4 pb-4 rounded-b-xl">
+                    <Conversation kind="rental" id={app.id}/>
                     {/* AI screening — gated until landlord triggers it.
                         Already-screened apps (stored aiScreeningResult) auto-show. */}
                     {app.aiScreeningResult ? (

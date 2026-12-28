@@ -73,6 +73,7 @@ const ReceiveFile=lazyWithRetry(()=>import("./pages/DealFiles").then(m=>({defaul
 const BuyMarketplace=lazyWithRetry(()=>import("./pages/BuyMarketplace"));
 const BuyerApplication=lazyWithRetry(()=>import("./pages/Buyers"));
 const PurchaseTerms=lazyWithRetry(()=>import("./pages/PurchaseTerms"));
+const ApplicantInbox=lazyWithRetry(()=>import("./pages/ApplicantInbox"));
 const BuyerDesk=lazyWithRetry(()=>import("./pages/Buyers").then(m=>({default:m.BuyerDesk})));
 const PublicApplication   = lazyWithRetry(() => import("./pages/PublicApplication"));
 const ProSetup            = lazyWithRetry(() => import("./pages/ProSetup"));
@@ -145,6 +146,7 @@ function Router() {
 
         {/* Auth */}
         <Route path="/login" component={LoginPage} />
+        <Route path="/my-applications" component={ApplicantInbox} />
         <Route path="/signup" component={LoginPage} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route path="/reset-password" component={ResetPassword} />

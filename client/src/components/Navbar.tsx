@@ -288,6 +288,7 @@ export default function Navbar() {
                         </div>
                       </div>
 
+                      <DropdownMenuItem asChild><Link href="/my-applications">My applications</Link></DropdownMenuItem>
                       {isRenter && (
                         <>
                           <DropdownMenuItem asChild>
@@ -392,6 +393,7 @@ export default function Navbar() {
             {[
               { href: "/marketplace", label: "Browse Rentals", icon: <Search className="h-4 w-4" /> },
               { href: "/marketplace/map", label: "Map View", icon: <Map className="h-4 w-4" /> },
+              { href: "/my-applications", label: "My applications", icon: <LayoutDashboard className="h-4 w-4" /> },
               ...(isRenter ? [{ href: "/saved", label: "Saved Listings", icon: <Heart className="h-4 w-4" /> }] : []),
               ...(isLandlord ? [
                 { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },

@@ -1786,3 +1786,8 @@ export const purchaseResponses=mysqlTable("purchase_responses",{
  sentAt:timestamp("sentAt").notNull().defaultNow(),
  answer:varchar("answer",{length:16}),typedName:varchar("typedName",{length:160}),answeredAt:timestamp("answeredAt")
 });
+
+export const applicationMessages=mysqlTable("application_messages",{
+ id:int("id").autoincrement().primaryKey(),kind:varchar("kind",{length:8}).notNull(),applicationId:int("applicationId").notNull(),
+ owner:int("owner").notNull(),participant:varchar("participant",{length:320}).notNull(),fromOwner:tinyint("fromOwner").notNull(),body:text("body").notNull(),sent:timestamp("sent").notNull().defaultNow()
+});
