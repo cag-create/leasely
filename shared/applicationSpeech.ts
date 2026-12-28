@@ -292,6 +292,8 @@ export function applicationSpeech(
     }
     if (scope === "tenant") {
       aliases.set("move-in date", "moveInDate");
+      aliases.set("move and date", "moveInDate");
+      aliases.set("move date", "moveInDate");
       aliases.set("email address", "email");
       aliases.set("phone number", "phone");
     }
@@ -302,6 +304,8 @@ export function applicationSpeech(
       aliases.set("tenant full name", "tenant_name");
       aliases.set("lease start date", "lease_start_date");
       aliases.set("lease end date", "lease_end_date");
+      aliases.set("lease begins", "lease_start_date");
+      aliases.set("lease ends", "lease_end_date");
       aliases.set("rent due day", "rent_due_day");
     }
     if (scope === "work" || scope === "repair")
@@ -315,6 +319,14 @@ export function applicationSpeech(
         ")\\b(?:\\s+is\\b)?",
       "gi"
     );
+    // Speech services sometimes return "and date" for "end date".
+    // Limit the correction to a date range following a spoken start date.
+    if (["lease", "upload", "leaseRecord"].includes(scope)) {
+      text = text.replace(
+        /\b(start date|lease begins)(.{1,42}?\d{4})[,.]?\s+and date\s+(?=[a-z]+\s+\d|\d)/gi,
+        "$1$2 end date "
+      );
+    }
     const hits = Array.from(text.matchAll(pattern));
     hits.forEach((hit, i) =>
       put(

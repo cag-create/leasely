@@ -38,9 +38,9 @@ const checks: {
     name: "Work order",
     scope: "work",
     phrase:
-      "Title Kitchen leak, category plumbing, priority high, description water under the sink.",
+      "Title Kitchen sink, category plumbing, priority high, description water under the sink.",
     expected: {
-      title: "Kitchen leak",
+      title: "Kitchen sink",
       category: "plumbing",
       priority: "high",
       description: "water under the sink",

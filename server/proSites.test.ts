@@ -191,3 +191,14 @@ it("shares main-site links until HTTPS is ready and limits hosted links to valid
     expect(new URL(portalUrl(slug, true)).hostname).toBe("keycove.net");
   }
 });
+
+it("handles speech-recognizer date boundaries without guessing free text", () => {
+  expect(voice("tenant", "first name Alex last name green move and date March 1st 2027 rent 1600 deposit 2000").values).toEqual({
+    firstName:"Alex", lastName:"green", moveInDate:"2027-03-01", monthlyRent:"1600", securityDeposit:"2000"
+  });
+  expect(voice("lease","tenant name Alex green start date January 1st 2027 and date December 31st 2027 rent 1600 deposit 2000").values).toEqual({
+    tenant_name:"Alex green",lease_start_date:"2027-01-01",lease_end_date:"2027-12-31",monthly_rent:"1600",security_deposit:"2000"
+  });
+  expect(voice("lease","utilities water and date December 31st 2027").values.lease_end_date).toBeUndefined();
+  expect(voice("work","title kitchen League category plumbing priority high").values.title).toBe("kitchen League");
+});
