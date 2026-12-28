@@ -22,7 +22,8 @@ export async function rentAccount(userId: number, accountId: string) {
       accountId !== directConfig().target
     )
       throw blocked();
-    return {};
+    // Stripe rejects an empty request options object. Keep this truthy to omit platform transfers.
+    return { maxNetworkRetries: 1 };
   }
   if (
     !isPlatformOwner(user) &&

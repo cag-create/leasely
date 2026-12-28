@@ -181,7 +181,7 @@ it("standalone Redrock checkout requires a restricted key, uses no platform acco
   await pay();
   expect(create).toHaveBeenCalledWith(
     expect.objectContaining({ mode: "payment" }),
-    {}
+    { maxNetworkRetries: 1 }
   );
   expect(create.mock.calls[0][0].payment_intent_data).not.toHaveProperty(
     "application_fee_amount"
