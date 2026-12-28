@@ -1,3 +1,4 @@
+import {signingToken} from "./leases/signLink";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { createHash } from "crypto";
 import type { TrpcContext } from "./_core/context";
@@ -22,6 +23,8 @@ const lease = {
   status: "sent",
 };
 
+vi.stubEnv("JWT_SECRET","unit-test-only");
+const token=signingToken(lease);
 const doc = {
   id: 9,
   leaseAgreementId: 42,
@@ -34,6 +37,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 const db = vi.hoisted(() => ({
   getLeaseById: vi.fn(),
+  advanceMoveIn: vi.fn().mockResolvedValue(true),
   updateLeaseAgreement: vi.fn().mockResolvedValue(undefined),
   getUserById: vi.fn().mockResolvedValue(null),
   getTenantByEmail: vi.fn().mockResolvedValue({ id: 1 }),
@@ -65,28 +69,34 @@ beforeEach(() => {
 
 describe("leases.getForSigning", () => {
   it("returns the lease text for the tenant on file", async () => {
-    const r = await caller.leases.getForSigning({ leaseId: 42, tenantEmail: "JANE@example.com " });
+    const r = await caller.leases.getForSigning({ signingToken:token,leaseId: 42, tenantEmail: "JANE@example.com " });
     expect(r.document?.html).toContain("Residential Lease");
     expect(r.document?.fingerprint).toBe(sha(doc.renderedHtml));
   });
 
+  it("rejects email alone and expired links",async()=>{
+    for(const link of [undefined,signingToken(lease,1)]){
+      await expect(caller.leases.getForSigning({leaseId:42,tenantEmail:lease.tenantEmail,signingToken:link})).rejects.toThrow(/latest signing link/);
+    }
+  });
+
   it("rejects a different email", async () => {
-    await expect(caller.leases.getForSigning({ leaseId: 42, tenantEmail: "x@example.com" })).rejects.toThrow(/doesn't match/);
+    await expect(caller.leases.getForSigning({ signingToken:token,leaseId: 42, tenantEmail: "x@example.com" })).rejects.toThrow(/doesn't match/);
   });
 
   it("returns document=null when the landlord attached nothing", async () => {
     docs.listLeaseDocumentsByAgreement.mockResolvedValue([]);
-    const r = await caller.leases.getForSigning({ leaseId: 42, tenantEmail: "jane@example.com" });
+    const r = await caller.leases.getForSigning({ signingToken:token,leaseId: 42, tenantEmail: "jane@example.com" });
     expect(r.document).toBeNull();
   });
 });
 
 describe("leases.sign", () => {
-  const base = { leaseId: 42, tenantEmail: "jane@example.com", signatureName: "Jane Tenant", leaseDocumentId: 9, documentFingerprint: sha(doc.renderedHtml) };
+  const base = { signingToken:token,leaseId: 42, tenantEmail: "jane@example.com", signatureName: "Jane Tenant", leaseDocumentId: 9, documentFingerprint: sha(doc.renderedHtml) };
 
   it("signs and records which document was signed", async () => {
     await caller.leases.sign(base);
-    expect(db.updateLeaseAgreement).toHaveBeenCalledWith(42, 7, expect.objectContaining({ status: "tenant_signed" }));
+    expect(db.advanceMoveIn).toHaveBeenCalledWith(expect.objectContaining({id:42,landlordUserId:7}), expect.objectContaining({ status: "tenant_signed" }));
     expect(docs.createLeaseSignature).toHaveBeenCalledWith(expect.objectContaining({ leaseDocumentId: 9, party: "tenant" }));
     expect(docs.logLeaseAudit).toHaveBeenCalledWith(expect.objectContaining({ event: "tenant_signed", leaseDocumentId: 9 }));
   });
@@ -94,13 +104,13 @@ describe("leases.sign", () => {
   it("refuses to sign when there is no lease document", async () => {
     docs.listLeaseDocumentsByAgreement.mockResolvedValue([]);
     await expect(caller.leases.sign(base)).rejects.toThrow(/hasn't attached/);
-    expect(db.updateLeaseAgreement).not.toHaveBeenCalled();
+    expect(db.advanceMoveIn).not.toHaveBeenCalled();
   });
 
   it("refuses when the lease text changed after the tenant opened it", async () => {
     docs.listLeaseDocumentsByAgreement.mockResolvedValue([{ ...doc, renderedHtml: doc.renderedHtml + "<p>New clause</p>" }]);
     await expect(caller.leases.sign(base)).rejects.toThrow(/updated since you opened it/);
-    expect(db.updateLeaseAgreement).not.toHaveBeenCalled();
+    expect(db.advanceMoveIn).not.toHaveBeenCalled();
   });
 
   it("ignores voided documents", async () => {

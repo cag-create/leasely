@@ -58,7 +58,7 @@ const FIELD_HINTS: Record<string, string> = {
 // Fields that always appear in the edit panel with their current value
 // pre-filled, even when they already have a value. Landlords need to be able
 // to revise monetary amounts and names per-lease.
-const ALWAYS_EDITABLE = ["landlord_name", "monthly_rent", "security_deposit"];
+const ALWAYS_EDITABLE = ["landlord_name", "monthly_rent", "security_deposit","early_termination_fee","early_termination_notice_days"];
 
 export default function LeasePreview() {
   const [, params] = useRoute("/leases/draft/:id");
@@ -193,17 +193,7 @@ export default function LeasePreview() {
     }
   };
 
-  // Auto-send the lease the moment the landlord ticks the disclaimer.
-  const handleAcknowledge = (checked: boolean) => {
-    setAcknowledged(checked);
-    if (!checked) return;
-    if (unresolvedCount > 0) {
-      toast.error("Fill in the highlighted placeholders before sending.");
-      return;
-    }
-    // Defer one tick so the checkbox state visibly toggles before the send fires.
-    setTimeout(() => { handleSend(); }, 0);
-  };
+  const handleAcknowledge = setAcknowledged;
 
   if (!Number.isFinite(id) || id <= 0) {
     return (
@@ -362,23 +352,9 @@ export default function LeasePreview() {
                     const hasNewValues = Object.keys(filled).length > 0;
                     try {
                       if (hasNewValues) await fillMut.mutateAsync({ id, variables: filled });
-                      // After saving, only send if there are no remaining unresolved
-                      // placeholders. The fillMut refetch updates unresolvedCount.
-                      // We must read the *latest* doc, so refetch first.
-                      const fresh = await docQuery.refetch();
-                      const stillUnresolved = (fresh.data?.renderedHtml ?? "").match(/lease-unresolved/g)?.length ?? 0;
-                      if (stillUnresolved > 0) {
-                        toast.warning(`${stillUnresolved} field${stillUnresolved === 1 ? "" : "s"} still unfilled. Click the red [field — required] placeholders below to finish.`);
-                        return;
-                      }
-                      if (!isDraft) {
-                        toast.success("Saved.");
-                        return;
-                      }
-                      // Auto-acknowledge + send so a single click pushes the lease out.
-                      await ackMut.mutateAsync({ id });
-                      await sendMut.mutateAsync({ id });
-                      toast.success("Lease saved and sent to tenant.");
+                      setAcknowledged(false);
+                      setFieldValues({});
+                      await docQuery.refetch();
                     } catch (e: any) {
                       toast.error(e?.message ?? "Save & send failed");
                     }
@@ -386,8 +362,8 @@ export default function LeasePreview() {
                   disabled={fillMut.isPending || sendMut.isPending}
                 >
                   {fillMut.isPending || sendMut.isPending
-                    ? <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Saving &amp; sending…</>
-                    : isDraft ? <><Send className="h-4 w-4 mr-1.5" /> Save &amp; Send to Tenant</> : "Save Changes"}
+                    ? <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Saving…</>
+                    : isDraft ? <><Send className="h-4 w-4 mr-1.5" /> Save and review</> : "Save Changes"}
                 </Button>
               </div>
             )}
@@ -509,7 +485,7 @@ export default function LeasePreview() {
               <Button variant="outline" onClick={() => navigate("/leases")}>Save for later</Button>
               <Button
                 onClick={handleSend}
-                disabled={!acknowledged || sendMut.isPending || unresolvedCount > 0}
+                disabled={Object.keys(fieldValues).length>0 || !acknowledged || sendMut.isPending || unresolvedCount > 0}
               >
                 {sendMut.isPending ? (
                   <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Sending…</>

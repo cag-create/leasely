@@ -152,6 +152,8 @@ export default function LeasePay() {
     );
   }
 
+  if(lease.processing || (window.location.pathname.endsWith("/success") && lease.status==="awaiting_payment"))return <main className="p-8 mx-auto max-w-lg"><h1>Waiting for payment confirmation</h1><p>Do not pay again. Check your tenant portal for updates.</p><a href="/tenant/login">Tenant sign in</a></main>;
+  if(!["awaiting_payment","paid","active"].includes(lease.status))return <main className="p-8">This lease is not open for payment. Check with your property manager.</main>;
   const needsDeposit = lease.securityDeposit > 0;
   const allPaid = lease.firstMonthPaid && (!needsDeposit || lease.depositPaid);
   const totalDueCents =
@@ -186,7 +188,7 @@ export default function LeasePay() {
 
           <div className="p-5 space-y-4">
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900">
-              <strong>How this works:</strong> Set up autopay below — your security deposit and first month's rent are collected today, and rent bills automatically each month. Once payment clears, your landlord countersigns and the lease becomes fully effective.
+              <strong>How this works:</strong> Set up autopay below — your security deposit and first month's rent are collected today, and rent bills automatically each month. After payment clears, your landlord reviews key pickup.
             </div>
 
             {/* Itemised breakdown */}
@@ -230,7 +232,7 @@ export default function LeasePay() {
 
             {allPaid && (
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-900">
-                <strong>All set.</strong> Your landlord has been notified to countersign. You'll get an email with move-in instructions once they do.
+                <strong>All set.</strong> Your landlord will approve pickup separately. Check your email and tenant portal.
               </div>
             )}
 

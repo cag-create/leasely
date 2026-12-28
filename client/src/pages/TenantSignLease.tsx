@@ -58,6 +58,7 @@ function JourneyFooter({ currentStep }: { currentStep: 1 | 2 | 3 | 4 }) {
 
 export default function TenantSignLease() {
   const { id } = useParams<{ id: string }>();
+  const signingToken=window.location.hash.slice(1);
   const leaseId = id ? parseInt(id) : null;
   const [email, setEmail] = useState("");
   const [signatureName, setSignatureName] = useState("");
@@ -78,7 +79,7 @@ export default function TenantSignLease() {
     onError: (e) => {
       toast.error(e.message);
       // The lease changed under us — reload the latest version to review.
-      if (e.data?.code === "CONFLICT" && leaseId) leaseQuery.mutate({ leaseId, tenantEmail: email.trim() });
+      if (e.data?.code === "CONFLICT" && leaseId) leaseQuery.mutate({ leaseId, signingToken,tenantEmail: email.trim() });
     },
   });
 
@@ -110,13 +111,13 @@ export default function TenantSignLease() {
           </div>
           <h2 className="text-2xl font-black text-gray-900 mb-2">Signature Received</h2>
           <p className="text-gray-600 mb-4">
-            Your signature is on file. Your landlord will <strong>countersign</strong> next — once they do, we'll email you payment and move-in instructions automatically.
+            Your signature is on file. Your landlord will <strong>countersign</strong> next — once they do, we’ll email payment details if a balance remains.
           </p>
           <ol className="text-left text-sm text-gray-600 space-y-2 mb-6 bg-gray-50 rounded-xl p-4">
             <li className="flex items-start gap-2"><span className="font-bold text-emerald-600">1.</span> Your landlord <strong>countersigns</strong> the lease</li>
             <li className="flex items-start gap-2"><span className="font-bold text-emerald-600">2.</span> You receive an email with a secure link to pay your <strong>security deposit + first month's rent</strong> (if not already paid)</li>
-            <li className="flex items-start gap-2"><span className="font-bold text-emerald-600">3.</span> Lease is fully executed and goes <strong>active</strong></li>
-            <li className="flex items-start gap-2"><span className="font-bold text-emerald-600">4.</span> You receive <strong>move-in access instructions</strong> (lockbox code, key pickup, or in-person handoff)</li>
+            <li className="flex items-start gap-2"><span className="font-bold text-emerald-600">3.</span> Your landlord reviews payment and approves pickup</li>
+            <li className="flex items-start gap-2"><span className="font-bold text-emerald-600">4.</span> You receive <strong>key pickup instructions</strong> by email and in your tenant portal</li>
           </ol>
           <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-800 mb-4">
             <strong>Note:</strong> Your signature is conditional until your landlord countersigns and any required move-in payment clears.
@@ -181,7 +182,7 @@ export default function TenantSignLease() {
                     <li><strong>1.</strong> Open and read your full lease.</li>
                     <li><strong>2.</strong> Sign it with your typed name.</li>
                     <li><strong>3.</strong> Your landlord countersigns, then we email you a secure link for your security deposit + first month's rent (if not already paid).</li>
-                    <li><strong>4.</strong> Lease goes active and you receive move-in access instructions.</li>
+                    <li><strong>4.</strong> After payment, your landlord approves pickup instructions.</li>
                   </ol>
                 </div>
                 <div>
@@ -191,7 +192,7 @@ export default function TenantSignLease() {
                     placeholder="Enter the email on your lease"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
-                    onKeyDown={e => { if (e.key === "Enter" && email.trim() && leaseId) leaseQuery.mutate({ leaseId, tenantEmail: email.trim() }); }}
+                    onKeyDown={e => { if (e.key === "Enter" && email.trim() && leaseId) leaseQuery.mutate({ leaseId, signingToken,tenantEmail: email.trim() }); }}
                     className="rounded-xl"
                   />
                   <p className="text-xs text-gray-400 mt-1">Must match the email your landlord has on file.</p>
@@ -200,7 +201,7 @@ export default function TenantSignLease() {
                   className="w-full font-bold gap-2 py-3 text-white"
                   style={{ background: ACCENT }}
                   disabled={!email.trim() || leaseQuery.isPending}
-                  onClick={() => leaseQuery.mutate({ leaseId, tenantEmail: email.trim() })}
+                  onClick={() => leaseQuery.mutate({ leaseId, signingToken,tenantEmail: email.trim() })}
                 >
                   {leaseQuery.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> Opening...</> : <><FileText className="w-4 h-4" /> Open My Lease</>}
                 </Button>
@@ -318,7 +319,7 @@ export default function TenantSignLease() {
                     if (!leaseId || !lease.document) return;
                     signMutation.mutate({
                       leaseId,
-                      tenantEmail: email.trim(),
+                      signingToken,tenantEmail: email.trim(),
                       signatureName: signatureName.trim(),
                       leaseDocumentId: lease.document.id,
                       documentFingerprint: lease.document.fingerprint,

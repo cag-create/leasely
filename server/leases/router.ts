@@ -1,3 +1,4 @@
+import {signingToken} from "./signLink";
 // tRPC router for the lease template + document system.
 //
 // Endpoints (all under appRouter.leases):
@@ -59,6 +60,14 @@ const VARS_SCHEMA = z.object({
   co_living_rules: z.string().optional(),
   unit_or_room_label: z.string().optional(),
 }).catchall(z.unknown());
+
+async function requireEditable(id:number|null|undefined,owner:number){
+  if(!id)return;
+  const lease=await getLeaseById(id);
+  if(!lease||lease.landlordUserId!==owner)throw new TRPCError({code:"NOT_FOUND"});
+  if(lease.tenantSignedAt||!["draft","sent"].includes(lease.status))throw new TRPCError({code:"PRECONDITION_FAILED",message:"Signed or closed leases cannot be edited."});
+  return lease;
+}
 
 export const leasesRouter = router({
   listTemplates: protectedProcedure.query(async () => {
@@ -125,6 +134,7 @@ export const leasesRouter = router({
       }
       const citations: string[] = ver.citations ? JSON.parse(ver.citations) : [];
       const rendered = renderTemplate(ver.bodyHtml, { ...(input.variables as any), state: tplRow.state }, citations);
+      await requireEditable(input.leaseAgreementId,ctx.user.id);
       const id = await createLeaseDocument({
         landlordUserId: ctx.user.id,
         leaseAgreementId: input.leaseAgreementId,
@@ -154,6 +164,7 @@ export const leasesRouter = router({
       variables: VARS_SCHEMA.optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      await requireEditable(input.leaseAgreementId,ctx.user.id);
       const id = await createLeaseDocument({
         landlordUserId: ctx.user.id,
         leaseAgreementId: input.leaseAgreementId,
@@ -183,6 +194,7 @@ export const leasesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const doc = await getLeaseDocument(input.id);
       if (!doc || doc.landlordUserId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
+      await requireEditable(doc.leaseAgreementId,ctx.user.id);
       if (doc.status !== "draft") throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot edit a non-draft document" });
       await updateLeaseDocument(input.id, {
         variableValues: input.variables ? JSON.stringify(input.variables) : undefined,
@@ -207,6 +219,7 @@ export const leasesRouter = router({
       // Allow edits through "sent" — the landlord can revise rent/deposit
       // (or any other variable) right up until the tenant signs. Once a
       // signature exists, the document is locked.
+      await requireEditable(doc.leaseAgreementId,ctx.user.id);
       if (doc.status !== "draft" && doc.status !== "sent") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot edit a lease that has been signed" });
       }
@@ -214,6 +227,10 @@ export const leasesRouter = router({
       const oldVars: Record<string, unknown> = doc.variableValues ? JSON.parse(doc.variableValues) : {};
       const mergedVars = { ...oldVars, ...input.variables };
 
+      if(input.variables.monthly_rent!==undefined && input.variables.early_termination_fee===undefined &&
+        Number(oldVars.early_termination_fee)===2*Number(oldVars.monthly_rent)){
+        mergedVars.early_termination_fee=2*Number(input.variables.monthly_rent);
+      }
       let newHtml = doc.renderedHtml ?? "";
       if (doc.templateVersionId) {
         const tv = await getTemplateVersion(doc.templateVersionId);
@@ -279,25 +296,15 @@ export const leasesRouter = router({
       if (hasUnresolvedPlaceholders(doc.renderedHtml)) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: UNRESOLVED_LEASE_MESSAGE });
       }
-      await updateLeaseDocument(input.id, { status: "sent" });
-
-      // Bubble the send up to the parent lease_agreements row so the Leases
-      // list (which reads from lease_agreements) stops showing the lease as
-      // a "Draft" after it has been sent to the tenant. Also email the
-      // tenant the sign-lease link — without this email the tenant has no
-      // way to reach the signing page.
-      if (doc.leaseAgreementId) {
-        await updateLeaseAgreement(doc.leaseAgreementId, ctx.user.id, {
-          status: "sent",
-          sentAt: new Date() as any,
-        });
-
-        const lease = await getLeaseById(doc.leaseAgreementId);
-        if (lease) {
+      const lease=await requireEditable(doc.leaseAgreementId,ctx.user.id);
+      if(!lease || doc.status!=="draft" || lease.status!=="draft")throw new TRPCError({code:"PRECONDITION_FAILED",message:"Select an unsent draft linked to a lease."});
+      if(doc.source==="template" && lease.leaseTerm!=="month_to_month" && !/early termination fee/i.test(doc.renderedHtml??""))
+        throw new TRPCError({code:"PRECONDITION_FAILED",message:"The fixed-term lease is missing the early termination fee. Review the state template."});
+      {
           const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
           const landlord = await getUserById(lease.landlordUserId);
-          const signUrl = `${APP_URL}/tenant/sign-lease/${lease.id}`;
-          sendEmail({
+          const signUrl = `${APP_URL}/tenant/sign-lease/${lease.id}#${signingToken(lease)}`;
+          const sent=await sendEmail({
             to: lease.tenantEmail,
             subject: `Your Lease Agreement is Ready — ${lease.propertyAddress}`,
             html: leaseAgreementEmail({
@@ -311,8 +318,10 @@ export const leasesRouter = router({
               leaseTerm: lease.leaseTerm ?? "12_months",
               leaseUrl: signUrl,
             }),
-          }).catch(() => {});
-        }
+          }).catch(()=>false);
+          if(!sent)throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Email failed. The draft was retained."});
+          await updateLeaseAgreement(lease.id,ctx.user.id,{status:"sent",sentAt:new Date()});
+          await updateLeaseDocument(input.id,{status:"sent"});
       }
 
       await logLeaseAudit({ leaseDocumentId: input.id, actorUserId: ctx.user.id, event: "lease_sent" });
@@ -334,11 +343,13 @@ export const leasesRouter = router({
 
   listForAgreement: protectedProcedure
     .input(z.object({ leaseAgreementId: z.number().int().positive() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx,input }) => {
+      const lease=await getLeaseById(input.leaseAgreementId);
+      if(!lease||lease.landlordUserId!==ctx.user.id)throw new TRPCError({code:"NOT_FOUND"});
       return listLeaseDocumentsByAgreement(input.leaseAgreementId);
     }),
 
-  addSignature: publicProcedure
+  addSignature: protectedProcedure
     .input(z.object({
       leaseDocumentId: z.number().int().positive(),
       party: z.enum(["landlord", "tenant", "guarantor"]),
@@ -349,7 +360,7 @@ export const leasesRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const doc = await getLeaseDocument(input.leaseDocumentId);
-      if (!doc) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!doc||doc.landlordUserId!==ctx.user.id||doc.leaseAgreementId||input.party!=="landlord") throw new TRPCError({ code: "NOT_FOUND" });
       const ip = ctx.req?.ip ?? ctx.req?.socket?.remoteAddress;
       const ua = ctx.req?.headers?.["user-agent"];
       await createLeaseSignature({
@@ -370,7 +381,7 @@ export const leasesRouter = router({
       await logLeaseAudit({
         leaseDocumentId: input.leaseDocumentId,
         actorUserId: ctx.user?.id,
-        event: input.party === "tenant" ? "tenant_signed" : input.party === "landlord" ? "landlord_signed" : "guarantor_signed",
+        event:"landlord_signed",
         ipAddress: ip,
       });
       return { ok: true, status: newStatus };

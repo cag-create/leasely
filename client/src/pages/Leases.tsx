@@ -34,7 +34,7 @@ const STATUS_LABELS: Record<string, string> = {
   sent: "Sent to tenant",
   tenant_signed: "Tenant signed",
   awaiting_payment: "Awaiting payment",
-  paid: "Paid — countersign",
+  paid: "Paid — review key pickup",
   signed: "Fully executed",
   active: "Active",
   expired: "Expired",
@@ -501,9 +501,16 @@ export default function Leases() {
     onError: (e) => toast.error(e.message),
   });
 
+  const [pickup,setPickup]=useState("");
+  useEffect(()=>setPickup(""),[selectedLease?.id]);
+  const release=trpc.leases.releaseKeys.useMutation({
+    onSuccess:()=>{toast.success("Pickup instructions posted and email accepted");setPickup("");setSelectedLease(null);refetch()},
+    onError:e=>toast.error(e.message)
+  });
   const landlordSignMutation = trpc.leases.landlordSign.useMutation({
-    onSuccess: () => {
-      toast.success("Lease countersigned — tenant has been notified");
+    onSuccess: (data) => {
+      if(data.branch==="resend_required")toast.error("Countersigned. Payment email failed. Use Resend.");
+      else toast.success(data.branch==="review_pickup"?"Countersigned. Approve key pickup separately.":"Countersigned. Payment email accepted.");
       refetch();
     },
     onError: (e) => toast.error(e.message),
@@ -574,8 +581,9 @@ export default function Leases() {
   // the lease moving without manual DB surgery.
   const confirmPaymentMutation = (trpc as any).leases.confirmPaymentReceived.useMutation({
     onSuccess: (data: any) => {
+      setSelectedLease(null);
       if (data.status === "paid") {
-        toast.success("Payment confirmed — lease is ready for your countersignature");
+        toast.success("Payment confirmed — review key pickup");
       } else {
         toast.success("Payment recorded");
       }
@@ -1085,7 +1093,7 @@ export default function Leases() {
                           )}
                         </>
                       )}
-                      {["sent", "tenant_signed", "awaiting_payment"].includes(lease.status) && (
+                      {["sent", "awaiting_payment"].includes(lease.status) && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -1413,7 +1421,7 @@ export default function Leases() {
                     className="w-full bg-[#1B2B5E] hover:bg-[#2D3F7C] text-white gap-2"
                     onClick={() => {
                       sendMutation.mutate({ leaseId: selectedLease.id });
-                      setSelectedLease({ ...selectedLease, status: "sent" });
+
                     }}
                     disabled={sendMutation.isPending}
                   >
@@ -1430,7 +1438,7 @@ export default function Leases() {
                   </div>
                 )}
 
-                {(selectedLease.status === "tenant_signed" || selectedLease.status === "awaiting_payment") && (
+                {selectedLease.status === "awaiting_payment" && (
                   <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-3">
                     <div className="flex items-start gap-2">
                       <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -1439,7 +1447,7 @@ export default function Leases() {
                         <p className="text-xs text-amber-800 mt-0.5">
                           Keycove auto-collects via Stripe + emails you when payment clears. If the tenant paid you
                           directly via Zelle, Venmo, Cash App, ACH, check, money order, or cash, confirm receipt below
-                          to unlock countersignature.
+                          to queue key pickup for your approval.
                         </p>
                         <ul className="text-xs text-amber-800 mt-2 space-y-0.5">
                           <li>• First month's rent: {selectedLease.firstMonthPaid ? "✅ paid" : "⏳ pending"}</li>
@@ -1500,19 +1508,14 @@ export default function Leases() {
                   </div>
                 )}
 
-                {selectedLease.status === "paid" && (
-                  <Button
-                    className="w-full bg-[#4F46E5] hover:bg-[#00b083] text-[#3A2410] gap-2 font-bold"
-                    onClick={() => {
-                      setCountersignName("");
-                      setCountersignFor(selectedLease);
-                    }}
-                    disabled={landlordSignMutation.isPending}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Countersign — Execute Lease
-                  </Button>
-                )}
+                {selectedLease.status==="paid" && selectedLease.landlordSignedAt && <section className="p-4 rounded-xl border space-y-3">
+                  <strong>Review key pickup</strong>
+                  <p className="text-sm">Both signatures and payment are recorded. Confirm the funds and pickup schedule. Keep door codes out of email.</p>
+                  <textarea className="w-full border p-3 rounded" placeholder="Pickup location, date, time and contact" value={pickup} onChange={e=>setPickup(e.target.value)}/>
+                  <Button className="w-full" disabled={pickup.trim().length<8||release.isPending} onClick={()=>{
+                    if(window.confirm("Post these instructions in the portal and email "+selectedLease.tenantEmail+"?"))release.mutate({leaseId:selectedLease.id,instructions:pickup,confirm:true})
+                  }}>Approve and send instructions</Button>
+                </section>}
 
                 {/* Monthly rent ledger — shows for any lease that's reached
                     paid/signed/active so the landlord can see autopay history
@@ -1697,7 +1700,7 @@ export default function Leases() {
                   <p className="text-xs">
                     Tenant <strong>{countersignFor.tenantName}</strong> has signed. Type your full legal name below to countersign.
                     {(countersignFor.firstMonthPaid ?? 0) === 1 && (((countersignFor.securityDeposit ?? 0) === 0) || (countersignFor.depositPaid ?? 0) === 1)
-                      ? <> Payment is already on file — after you sign, the tenant will receive their <strong>move-in / key-pickup instructions</strong>.</>
+                      ? <> Payment is already on file — after you sign, review and approve key pickup separately.</>
                       : <> After you sign, Keycove will email the tenant a <strong>payment link</strong> for first month&apos;s rent{((countersignFor.securityDeposit ?? 0) > 0) ? " + security deposit" : ""}.</>
                     }
                   </p>

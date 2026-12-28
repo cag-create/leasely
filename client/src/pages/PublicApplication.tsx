@@ -118,6 +118,7 @@ export default function PublicApplication() {
       toast.error("Please agree to the state disclosure to continue.");
       return;
     }
+    if(!form.signatureDataUrl.trim()){toast.error("Type your full name to sign the application.");return;}
     submitMutation.mutate({
       listingId: id,
       landlordUserId: listing?.userId ?? 0,
@@ -180,7 +181,7 @@ export default function PublicApplication() {
               <h1 className="text-white font-black text-lg leading-tight" style={{ fontFamily: 'Outfit, sans-serif' }}>{listing.title}</h1>
               <div className="flex items-center gap-3 mt-1">
                 <span className="flex items-center gap-1 text-white/50 text-xs"><MapPin className="w-3 h-3" />{listing.city}, {listing.state}</span>
-                <span className="flex items-center gap-1 text-white/50 text-xs"><DollarSign className="w-3 h-3" />{listing.monthlyRent ? (listing.monthlyRent / 100).toLocaleString() : "—"}/mo</span>
+                <span className="flex items-center gap-1 text-white/50 text-xs"><DollarSign className="w-3 h-3" />{listing.monthlyRent ? listing.monthlyRent.toLocaleString("en-US") : "—"}/mo</span>
                 {isCoLiving && <Badge className="bg-purple-500/20 text-purple-300 border-0 text-xs">Co-Living</Badge>}
               </div>
             </div>

@@ -241,7 +241,10 @@ export default function TenantDashboard() {
           </div>
         </div>
 
-        {!data?.payPath&&<p className="rounded-xl border bg-white text-slate-700 px-4 py-3 mb-4 text-sm">Online payments aren’t available for this rental yet. Contact your property manager about how to pay. You can still submit repairs below.</p>}
+        {data?.moveIns?.map(m=><section key={m.id} className="rounded-xl border bg-white p-5 mb-4"><h2 className="font-bold">Key pickup approved</h2><p>{m.address}</p><p className="whitespace-pre-wrap break-words mt-2">{m.instructions}</p></section>)}
+        {data?.moveInStatus && <p className="p-4 bg-white rounded-xl mb-4">{data.moveInStatus==="processing"?"Payment submitted. Please wait for confirmation and do not pay again.":data.moveInStatus==="paid"?"Payment received. Key pickup is awaiting landlord approval.":data.moveInStatus==="tenant_signed"?"Waiting for landlord countersignature.":"Review your move-in payment before setting up autopay."}</p>}
+        {data?.autoRent&&!data.moveInStatus&&<p className="rounded-xl border bg-white p-4 mb-4">Monthly rent autopay is active.</p>}
+        {!data?.autoRent&&!data?.moveInStatus&&!data?.payPath&&<p className="rounded-xl border bg-white text-slate-700 px-4 py-3 mb-4 text-sm">Online payments aren’t available for this rental yet. Contact your property manager about how to pay. You can still submit repairs below.</p>}
         {/* Tabs */}
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1 bg-slate-100 rounded-2xl p-1 mb-6">
           {tabs.map(({ id, label, icon: Icon }) => (

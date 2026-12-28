@@ -1195,6 +1195,7 @@ export async function updateRentalApplicationStatus(
   status: string,
   notes?: string,
   override?: { reason: string; recommendation: string },
+  expected?: typeof rentalApplications.$inferSelect.status,
 ): Promise<void> {
   const db = await getDb();
   if (!db) return;
@@ -1205,7 +1206,8 @@ export async function updateRentalApplicationStatus(
     updates.aiOverrideRecommendation = override.recommendation;
     updates.aiOverrideAt = new Date();
   }
-  await db.update(rentalApplications).set(updates as any).where(and(eq(rentalApplications.id, id), eq(rentalApplications.landlordUserId, landlordUserId)));
+  const [result]=await db.update(rentalApplications).set(updates as any).where(and(eq(rentalApplications.id,id),eq(rentalApplications.landlordUserId,landlordUserId),expected?eq(rentalApplications.status,expected):undefined));
+  if(!result.affectedRows)throw new Error("Application changed. Refresh and try again.");
 }
 
 /** Persist the most-recent auto-created draft lease id onto the application row. */
@@ -2178,4 +2180,32 @@ export async function findPortalRental(owner:number,email:string){
   const t=crmTenants;
   const matches=await db.select({id:t.id}).from(t).where(and(eq(t.userId,owner),eq(t.email,email),eq(t.status,"active"))).limit(2);
   return matches.length===1?matches[0].id:undefined;
+}
+
+export async function advanceMoveIn(lease: typeof leaseAgreements.$inferSelect, patch: Partial<InsertLeaseAgreement>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const l = leaseAgreements;
+  return db.transaction(async tx=>{
+    const [result] = await tx.update(l).set({...patch,updatedAt:new Date()}).where(and(
+      eq(l.id,lease.id),eq(l.landlordUserId,lease.landlordUserId),eq(l.status,lease.status),
+      eq(l.firstMonthPaid,lease.firstMonthPaid ?? 0),eq(l.depositPaid,lease.depositPaid ?? 0)
+    ));
+    if(result.affectedRows!==1)return false;
+    if(lease.status==="paid" && patch.status==="active"){
+      const {leaseAuditLogs}=await import("../drizzle/schema");
+      await tx.insert(leaseAuditLogs).values({leaseAgreementId:lease.id,actorUserId:lease.landlordUserId,event:"pickup_approved"});
+    }
+    return true;
+  });
+}
+
+export async function approvedPickups(owner:number,ids:number[]){
+  if(!ids.length)return new Set<number>();
+  const db=await getDb();
+  if(!db)throw new Error("Database unavailable");
+  const {leaseAuditLogs:a}=await import("../drizzle/schema");
+  const {inArray}=await import("drizzle-orm");
+  const rows=await db.select({id:a.leaseAgreementId}).from(a).where(and(eq(a.actorUserId,owner),eq(a.event,"pickup_approved"),inArray(a.leaseAgreementId,ids)));
+  return new Set(rows.map(r=>r.id));
 }

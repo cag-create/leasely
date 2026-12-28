@@ -136,7 +136,7 @@ export default function RentalApplications() {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 p-1 bg-muted rounded-xl w-fit">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-muted rounded-xl sm:w-fit">
           {[
             { id: "received", label: "Received Applications" },
             { id: "send", label: "Send Application" },
@@ -384,12 +384,9 @@ function ReceivedApplications({
       {
         onSuccess: (data: any) => {
           if (data?.draftLeaseId) {
-            // Lease was auto-sent to the tenant. Redirect to /leases to track signing.
-            toast.success("Lease auto-sent to tenant for signing. You'll be notified when they sign.", { duration: 8000 });
+            toast.success("Application approved. Review the draft before sending.");
             setLeaseDetails(null);
-            setTimeout(() => {
-              window.location.href = "/leases";
-            }, 1500);
+            window.location.href = "/leases/draft/"+data.draftLeaseId;
           } else {
             // The leaseAgreement row was created but no state template
             // exists (or rendering failed). Point the landlord at the
@@ -532,7 +529,7 @@ function ReceivedApplications({
                 className="rounded-xl border border-border bg-card p-4 hover:border-primary/30 transition-all cursor-pointer"
                 onClick={() => setSelectedApp(selectedApp === app.id ? null : app.id)}
               >
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary shrink-0">
                       {(app.applicantName || "?")[0].toUpperCase()}
@@ -542,7 +539,7 @@ function ReceivedApplications({
                       <div className="text-xs text-muted-foreground truncate">{app.applicantEmail}</div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -559,17 +556,7 @@ function ReceivedApplications({
                     {isColiving && (
                       <Badge className="bg-purple-500/10 text-purple-600 border-0 text-xs">Member App</Badge>
                     )}
-                    {screenedIds.has(app.id) && (() => {
-                      const ts = computeTenantScore(app);
-                      return (
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${ts.bgColor} ${ts.color}`}>
-                          {ts.score} · {ts.grade}
-                        </span>
-                      );
-                    })()}
-                    {!screenedIds.has(app.id) && screeningId !== app.id && (
-                      <span className="text-[11px] text-muted-foreground italic">Not yet screened</span>
-                    )}
+                    {app.aiScreeningResult && <Badge>Review available</Badge>}
                     {screeningId === app.id && (
                       <span className="text-[11px] text-primary font-semibold flex items-center gap-1">
                         <Sparkles className="h-3 w-3 animate-pulse" /> Screening…
@@ -593,8 +580,8 @@ function ReceivedApplications({
                   <div className="mt-4 pt-4 border-t-2 border-primary/30 space-y-4 bg-muted/30 -mx-4 -mb-4 px-4 pb-4 rounded-b-xl">
                     {/* AI screening — gated until landlord triggers it.
                         Already-screened apps (stored aiScreeningResult) auto-show. */}
-                    {screenedIds.has(app.id) || app.aiScreeningResult ? (
-                      <AIScreeningPanel app={app} />
+                    {app.aiScreeningResult ? (
+                      <div><AIScreeningPanel app={app} /><Button variant="outline" disabled={screeningId!==null} onClick={e=>{e.stopPropagation();runScreening(app.id)}}>Refresh checks</Button></div>
                     ) : (
                       <div className={`rounded-xl border-2 border-dashed p-5 text-center ${screeningErrors[app.id] ? "border-red-400/50 bg-red-500/5" : "border-primary/40 bg-primary/5"}`}>
                         <Sparkles className={`h-6 w-6 mx-auto mb-2 ${screeningErrors[app.id] ? "text-red-500" : "text-primary"}`} />
@@ -604,7 +591,7 @@ function ReceivedApplications({
                         <p className="text-xs text-muted-foreground mb-3">
                           {screeningErrors[app.id]
                             ? "The last attempt didn't complete. See the reason below — fix it on the server, then retry."
-                            : "Click below to score this applicant and surface income, employment, and reference signals."}
+                            : "Check for reused phone numbers, missing fields and inconsistent amounts."}
                         </p>
                         {screeningErrors[app.id] && (
                           <div className="mb-3 text-left max-w-md mx-auto rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-[11px] font-mono text-red-700 dark:text-red-400 break-words">
@@ -659,7 +646,7 @@ function ReceivedApplications({
                         Surface it inline so the landlord doesn't have to dig. */}
                     {app.status === "approved" && app.draftLeaseId && (
                       <a
-                        href="/leases"
+                        href={"/leases/draft/"+app.draftLeaseId}
                         onClick={e => e.stopPropagation()}
                         className="flex items-center justify-between gap-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 hover:bg-emerald-500/15 transition-colors group"
                       >
@@ -667,15 +654,15 @@ function ReceivedApplications({
                           <FileText className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                           <div>
                             <div className="font-semibold text-emerald-700 dark:text-emerald-300">
-                              Lease sent — awaiting tenant signature
+                              Lease created
                             </div>
                             <div className="text-xs text-emerald-700/80 dark:text-emerald-300/80">
-                              Lease auto-sent to {app.applicantEmail ?? "tenant"}. You'll be notified when they sign.
+                              Review the document and confirm delivery status in Leases.
                             </div>
                           </div>
                         </div>
                         <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 group-hover:translate-x-0.5 transition-transform">
-                          View in Leases →
+                          View document →
                         </span>
                       </a>
                     )}
@@ -963,6 +950,7 @@ function ReceivedApplications({
             </div>
 
             <div className="space-y-1.5">
+              {leaseDetails?.leaseTerm!=="month_to_month" && <p className="text-sm mb-2">Review the early termination clause before sending. The proposed fee is two months’ rent with 30 days’ notice, subject to state limits and protected exceptions.</p>}
               <Label className="text-xs font-semibold">Lease term</Label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
@@ -1065,6 +1053,13 @@ function AIScreeningPanel({ app }: { app: any }) {
       return null;
     }
   })();
+  if(llm?.kind==="consistency")return <section className="rounded-xl bg-muted p-4 space-y-2 text-sm">
+    <h4 className="font-semibold">Application consistency checks</h4>
+    <p>Confirm directly with independent sources. These checks do not establish fraud or verify identity.</p>
+    {llm.checks.length?llm.checks.map((x:string)=><p key={x}>• {x}</p>):<p>No matching phone or formatting issues detected.</p>}
+    <h4 className="font-semibold">{llm.questions.length?"AI follow-up questions":"AI follow-up unavailable • Local checks saved"}</h4>
+    {llm.questions.map((x:string)=><p key={x}>{x}</p>)}
+  </section>;
   if (llm) return <AiScreeningLlmView llm={llm} screenedAt={app.aiScreenedAt} />;
 
   const income = parseMoney(app.monthlyIncome);
@@ -1629,6 +1624,8 @@ function ReviewField({ label, value, span }: { label: string; value?: string | n
 }
 
 function SendApplicationTab({ listings }: { listings: any[] }) {
+  const [recipient,setRecipient]=useState("");
+  const invite=trpc.applications.sendInvite.useMutation({onSuccess:()=>{toast.success("Application email accepted for delivery");setRecipient("")},onError:e=>toast.error(e.message)});
   const [formType, setFormType] = useState<"standard" | "coliving_member">("standard");
   const [selectedListingId, setSelectedListingId] = useState<number | null>(null);
   const [selectedState, setSelectedState] = useState("CA");
@@ -1672,7 +1669,7 @@ function SendApplicationTab({ listings }: { listings: any[] }) {
             <select
               className="w-full h-9 rounded-lg border border-border bg-background text-foreground text-sm px-3 focus:outline-none focus:ring-2 focus:ring-primary/30"
               value={selectedListingId ?? ""}
-              onChange={e => setSelectedListingId(e.target.value ? Number(e.target.value) : null)}
+              onChange={e => {const id=Number(e.target.value);setSelectedListingId(id||null);setSelectedState(listings.find(l=>l.id===id)?.state||"")}}
             >
               <option value="">Choose a listing...</option>
               {listings.map(l => (
@@ -1739,6 +1736,10 @@ function SendApplicationTab({ listings }: { listings: any[] }) {
         {/* Shareable link */}
         <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
           <h3 className="font-semibold text-foreground">Shareable Application Link</h3>
+          {selectedListingId && <form className="space-y-2" onSubmit={e=>{e.preventDefault();invite.mutate({listingId:selectedListingId,email:recipient,formType})}}>
+            <Input required type="email" aria-label="Applicant email" placeholder="Applicant email" value={recipient} onChange={e=>setRecipient(e.target.value)}/>
+            <Button disabled={invite.isPending}>Email application</Button>
+          </form>}
           {appUrl ? (
             <>
               <div className="flex gap-2">

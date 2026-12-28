@@ -1,3 +1,5 @@
+import {advanceMoveIn} from "./db";
+import {canCollect} from "./moveInGate";
 import {validRentEvent} from "./directRent";
 import {getUserSubscription} from "./db";
 import {recordCheckout} from "./rentSettlement";
@@ -90,10 +92,23 @@ export function registerStripeWebhook(app: Express) {
               if(status)await recordCheckout(session,status,new Date(event.created*1000));
               break;
             }
-            if(direct){
+            if(direct || session.metadata?.leaselyAutopaySetup==="true"){
               if(session.metadata?.leaselyAutopaySetup!=="true" || !session.metadata.leaselyLeaseId) break;
               const lease=await getLeaseById(Number(session.metadata.leaselyLeaseId));
-              if(!lease || (await getUserSubscription(lease.landlordUserId))?.stripeConnectAccountId!==event.account) break;
+              if(!lease || !canCollect(lease) || session.metadata.moveInOwner!==String(lease.landlordUserId))break;
+              const account=(await getUserSubscription(lease.landlordUserId))?.stripeConnectAccountId;
+              if(!account || (direct ? account!==event.account : account===process.env.REDROCK_STRIPE_ACCOUNT_ID))break;
+              const subscription=typeof session.subscription==="string"?session.subscription:session.subscription?.id;
+              if(!subscription || (lease.stripeSubscriptionId&&lease.stripeSubscriptionId!==subscription))break;
+              if(session.mode!=="subscription" || session.currency!=="usd" ||
+                 session.amount_total!==lease.monthlyRent+(lease.depositPaid?0:lease.securityDeposit??0))break;
+              if(event.type==="checkout.session.async_payment_failed"){
+                await createNotification({userId:lease.landlordUserId,type:"move_in_failed",title:"Move-in payment failed",body:"Review Stripe before retrying collection for "+lease.propertyAddress,link:"/leases"});
+                break;
+              }
+              if(session.payment_status==="unpaid" && !lease.stripeSubscriptionId){
+                await advanceMoveIn(lease,{stripeSubscriptionId:subscription});
+              }
             }
             if(session.payment_status!=="paid")break;
             const leaseId = session.metadata?.leaselyLeaseId;
@@ -103,8 +118,7 @@ export function registerStripeWebhook(app: Express) {
               // Phase 2: tenant just authorised the rent autopay subscription.
               await handleLeaseAutopayActivated(parseInt(leaseId), session);
             } else if (leaseId && (leaseKind === "rent" || leaseKind === "deposit")) {
-              // Legacy one-time deposit/rent flow (pre-subscription model).
-              await handleLeasePaymentCompleted(parseInt(leaseId), leaseKind);
+              console.warn("Unmatched legacy checkout requires manual reconciliation",session.id);
             } else {
               if(session.mode!=="subscription" || !session.subscription)break;
               const price=process.env.STRIPE_PRO_PRICE_ID;
@@ -351,57 +365,6 @@ async function creditAffiliateReferral(userId: number, stripeSessionId: string, 
   }
 }
 
-/**
- * Tenant just paid a lease move-in charge (security deposit or first month's rent).
- * Mark the corresponding flag, and if both have cleared, transition the lease to
- * `paid` status and email the landlord prompting them to countersign.
- */
-async function handleLeasePaymentCompleted(leaseId: number, kind: "rent" | "deposit") {
-  const lease = await getLeaseById(leaseId);
-  if (!lease) {
-    console.warn(`[Webhook] Lease ${leaseId} not found for ${kind} payment`);
-    return;
-  }
-
-  const patch: Record<string, unknown> = {};
-  if (kind === "rent") patch.firstMonthPaid = 1;
-  if (kind === "deposit") patch.depositPaid = 1;
-
-  const willHaveRent = kind === "rent" || lease.firstMonthPaid === 1;
-  const needsDeposit = (lease.securityDeposit ?? 0) > 0;
-  const willHaveDeposit = !needsDeposit || kind === "deposit" || lease.depositPaid === 1;
-
-  if (willHaveRent && willHaveDeposit) {
-    patch.status = "paid";
-    patch.paidAt = new Date();
-  }
-
-  await updateLeaseAgreement(lease.id, lease.landlordUserId, patch as any);
-  console.log(`[Webhook] 🏠 Lease ${leaseId} ${kind} paid (status=${patch.status ?? lease.status})`);
-
-  // Notify landlord when fully paid so they can countersign
-  if (willHaveRent && willHaveDeposit) {
-    const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
-    try {
-      const landlord = await getUserById(lease.landlordUserId);
-      if (landlord?.email) {
-        await sendEmail({
-          to: landlord.email,
-          subject: `Payment Received — Countersign to Execute Lease (${lease.propertyAddress})`,
-          html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-            <h2 style="color:#1B2B5E">Payment Received — Action Required</h2>
-            <p><strong>${lease.tenantName}</strong> has paid first month's rent${needsDeposit ? " and the security deposit" : ""}.</p>
-            <p>The lease is ready for your countersignature to be fully executed.</p>
-            <p style="margin-top:16px"><a href="${APP_URL}/leases" style="background:#00C896;color:#0a2a1f;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700">Countersign Lease</a></p>
-          </div>`,
-        });
-      }
-    } catch (err) {
-      console.warn("[Webhook] landlord countersign email failed:", err);
-    }
-  }
-}
-
 async function handleSubscriptionChange(subscription: Stripe.Subscription) {
   const db=await getDb();
   if(!db)throw new Error("Database unavailable");
@@ -424,13 +387,6 @@ async function handleSubscriptionChange(subscription: Stripe.Subscription) {
   console.log(`[Webhook] Subscription ${subscription.status} → tier=${tier} for user ${userId}`);
 }
 
-/**
- * Tenant just completed the Checkout Session that creates the rent autopay
- * Subscription. The first invoice (paid as part of the session) included the
- * security deposit + first month's rent as invoice items, so we mark both as
- * paid, store the Stripe Customer + Subscription, flip autopay on, transition
- * the lease to `paid`, and email the landlord to countersign.
- */
 async function handleLeaseAutopayActivated(leaseId: number, session: Stripe.Checkout.Session) {
   const lease = await getLeaseById(leaseId);
   if (!lease) {
@@ -445,6 +401,9 @@ async function handleLeaseAutopayActivated(leaseId: number, session: Stripe.Chec
     ? session.subscription
     : session.subscription?.id ?? undefined;
 
+  if(!canCollect(lease)||lease.firstMonthPaid||!stripeSubscriptionId||session.mode!=="subscription"||
+     session.currency!=="usd"||session.payment_status!=="paid"||
+     session.amount_total!==lease.monthlyRent+(lease.depositPaid?0:lease.securityDeposit??0))return;
   const needsDeposit = (lease.securityDeposit ?? 0) > 0;
   const patch: Record<string, unknown> = {
     firstMonthPaid: 1,
@@ -457,11 +416,11 @@ async function handleLeaseAutopayActivated(leaseId: number, session: Stripe.Chec
   if (stripeCustomerId) patch.stripeCustomerId = stripeCustomerId;
   if (stripeSubscriptionId) patch.stripeSubscriptionId = stripeSubscriptionId;
 
-  await updateLeaseAgreement(lease.id, lease.landlordUserId, patch as any);
+  if(!await advanceMoveIn(lease,patch))return;
   console.log(`[Webhook] 🔁 Autopay activated for lease ${leaseId} | sub=${stripeSubscriptionId}`);
 
   // Record the first month's rent in the ledger (deposit is non-recurring, not tracked)
-  const now = new Date();
+  const now = new Date(lease.leaseStartDate+"T12:00:00Z");
   const periodMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
   try {
     const existing = await getRentPaymentByLeasePeriod(lease.id, periodMonth);
@@ -490,12 +449,12 @@ async function handleLeaseAutopayActivated(leaseId: number, session: Stripe.Chec
     if (landlord?.email) {
       await sendEmail({
         to: landlord.email,
-        subject: `Autopay Live — Countersign to Execute Lease (${lease.propertyAddress})`,
+        subject: `Autopay Live — Review key pickup (${lease.propertyAddress})`,
         html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-          <h2 style="color:#1B2B5E">Tenant is on autopay — countersign to finish</h2>
+          <h2 style="color:#1B2B5E">Tenant is on autopay — review key pickup</h2>
           <p><strong>${lease.tenantName}</strong> set up rent autopay${needsDeposit ? " and paid the security deposit" : ""}. The first month's rent has cleared.</p>
-          <p>The lease is ready for your countersignature to be fully executed.</p>
-          <p style="margin-top:16px"><a href="${APP_URL}/leases" style="background:#00C896;color:#0a2a1f;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700">Countersign Lease</a></p>
+          <p>Both signatures are on file. Review and approve pickup instructions in Leases.</p>
+          <p style="margin-top:16px"><a href="${APP_URL}/leases" style="background:#00C896;color:#0a2a1f;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700">Review pickup</a></p>
         </div>`,
       });
     }
@@ -508,7 +467,7 @@ async function handleLeaseAutopayActivated(leaseId: number, session: Stripe.Chec
     await createNotification({
       userId: lease.landlordUserId,
       type: "lease_autopay_activated",
-      title: "Tenant set up autopay — countersign to execute",
+      title: "Move-in paid — approve key pickup",
       body: `${lease.tenantName} paid first month's rent${needsDeposit ? " + deposit" : ""} for ${lease.propertyAddress}.`,
       link: "/leases",
     });

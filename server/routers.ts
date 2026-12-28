@@ -1,3 +1,8 @@
+import {signingToken,requireSigningLink} from "./leases/signLink";
+import {deriveEndDate,termMonths} from "./leases/states/compute";
+import {reviewSubmission} from "./applicationReview";
+import {canRelease,canCollect} from "./moveInGate";
+import { advanceMoveIn,approvedPickups } from "./db";
 import { managerSalesOpen } from "../shared/launch";
 import { rentAccount, cancellationAccount } from "./directRent";
 import { replaceableSetup, isPlatformOwner, existingAccountConfig, eligibleDestination } from "./ownerStripe";
@@ -3390,7 +3395,14 @@ export const appRouter = router({
       const crmId=await findPortalRental(tenant.landlordUserId,tenant.email);
       const [myPayments,sub,listing]=await Promise.all([portalPayments(tenant.landlordUserId,tenant.listingId,tenant.email,crmId),getUserSubscription(tenant.landlordUserId),tenant.listingId?getListingById(tenant.listingId):undefined]);
       const bankReady=!!sub?.stripeConnectAccountId&&sub.stripeConnectStatus==="active";
-      const payPath=!bankReady?null:crmId?`/pay/rent/${signCrmRentToken(crmId)}`:listing?.userId===tenant.landlordUserId&&listing.status==="active"?`/pay/${listing.id}`:null;
+      const linked=(await getLeasesByTenantEmail(tenant.email)).filter(l=>l.landlordUserId===tenant.landlordUserId);
+      const releases=await approvedPickups(tenant.landlordUserId,linked.map(l=>l.id));
+      const moveIns=linked.filter(l=>l.status==="active" && canRelease({...l,status:"paid"}) &&
+        releases.has(l.id) && l.accessMethod==="key_pickup")
+        .map(l=>({id:l.id,address:l.propertyAddress,instructions:l.accessInstructions}));
+      const pending=linked.find(l=>l.status==="tenant_signed"||canCollect(l)||l.status==="paid");
+      const autoRent=linked.some(l=>l.status==="active" && !!l.autopayEnabled);
+      const payPath=pending?(canCollect(pending)&&bankReady&&!pending.firstMonthPaid&&!pending.stripeSubscriptionId?"/lease-pay/"+pending.id+"?email="+encodeURIComponent(tenant.email):null):!bankReady?null:crmId?`/pay/rent/${signCrmRentToken(crmId)}`:listing?.userId===tenant.landlordUserId&&listing.status==="active"?`/pay/${listing.id}`:null;
       const db=await getDb();
       if(!db)throw new TRPCError({code:"SERVICE_UNAVAILABLE"});
       const {rentPayments:r,workOrders:w,leaseAgreements:l}=await import("../drizzle/schema");
@@ -3410,7 +3422,7 @@ export const appRouter = router({
         if(row.dueDate>today){nextDue??=row.dueDate;continue}
         rentDueCents+=rent;lateFeeCents+=fee;unpaidPeriods++;
       }
-      return {payPath,nextDue,repairs,tenant:publicTenant(tenant),payments:myPayments,balanceCents:rentDueCents+lateFeeCents,rentDueCents,lateFeeCents,unpaidPeriods};
+      return {autoRent,moveIns,moveInStatus:pending?.stripeSubscriptionId&&canCollect(pending)?"processing":pending?.status,payPath:!pending&&autoRent&&!rentDueCents&&!lateFeeCents?null:payPath,nextDue,repairs,tenant:publicTenant(tenant),payments:myPayments,balanceCents:rentDueCents+lateFeeCents,rentDueCents,lateFeeCents,unpaidPeriods};
     }),
     /** Landlord: list all tenants they've invited */
     listTenants: protectedProcedure.query(async ({ ctx }) => {
@@ -3577,6 +3589,14 @@ export const appRouter = router({
 
   // ─── Rental Applications ────────────────────────────────────────────────────
   applications: router({
+    sendInvite: protectedProcedure.input(z.object({listingId:z.number().int(),email:z.string().trim().email(),formType:z.enum(["standard","coliving_member"])})).mutation(async({ctx,input})=>{
+      const listing=await getListingById(input.listingId);
+      if(!listing||listing.userId!==ctx.user.id||listing.status!=="active") throw new TRPCError({code:"PRECONDITION_FAILED",message:"Select an active listing."});
+      const url=(process.env.VITE_APP_URL??"https://keycove.net")+"/apply/"+listing.id+"?type="+input.formType+"&amp;state="+encodeURIComponent(listing.state??"");
+      const sent=await sendEmail({to:input.email,subject:"Keycove rental application",html:"<p>You've been invited to apply for "+escapeText(listing.address??"a rental")+".</p><a href='"+url+"'>Open rental application</a>"});
+      if(!sent) throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Email was not accepted. Please retry."});
+      return {success:true};
+    }),
     /** Public: submit a rental application for a listing */
     submit: publicProcedure.input(z.object({
       listingId: z.number(),
@@ -3611,6 +3631,9 @@ export const appRouter = router({
       creditCheckConsent: z.boolean().default(false),
       signatureDataUrl: z.string().optional(),
     })).mutation(async ({ input }) => {
+      const listing=await getListingById(input.listingId);
+      if(!listing || listing.status!=="active"||listing.userId!==input.landlordUserId)throw new TRPCError({code:"NOT_FOUND"});
+      if(!input.backgroundCheckConsent||!input.creditCheckConsent||!input.stateDisclosureAgreed||!input.signatureDataUrl?.trim())throw new TRPCError({code:"BAD_REQUEST",message:"Review the disclosures, consents and application signature."});
       const id = await createRentalApplication({
         listingId: input.listingId,
         landlordUserId: input.landlordUserId,
@@ -3646,6 +3669,7 @@ export const appRouter = router({
         signedAt: input.signatureDataUrl ? new Date() : undefined,
         status: "submitted",
       });
+      await reviewSubmission(id,input.landlordUserId,input).catch(()=>console.warn("Application review retry needed",id));
       notifyNewApplication({ landlordUserId: input.landlordUserId, applicantName: input.applicantName, applicationId: id });
       return { id, success: true };
     }),
@@ -3751,7 +3775,10 @@ export const appRouter = router({
       const override = input.overrideReason && input.overrideRecommendation
         ? { reason: input.overrideReason, recommendation: input.overrideRecommendation }
         : undefined;
-      await updateRentalApplicationStatus(input.id, ctx.user.id, input.status, input.notes, override);
+      const owned=await getRentalApplicationById(input.id);
+      if(!owned||owned.landlordUserId!==ctx.user.id)throw new TRPCError({code:"NOT_FOUND"});
+      if(owned.status==="approved"||owned.status==="denied"||owned.draftLeaseId||owned.status===input.status)throw new TRPCError({code:"CONFLICT",message:"Refresh this application before taking another action."});
+      await updateRentalApplicationStatus(input.id, ctx.user.id, input.status, input.notes, override,owned.status);
 
       // When denied: email the applicant with a polite notice and a path
       // back via the public application URL. Closes the applicant-side
@@ -3854,6 +3881,7 @@ export const appRouter = router({
             monthlyRent: finalRent,
             securityDeposit: finalDeposit,
             leaseStartDate: finalStartDate,
+            leaseEndDate: finalTerm==="month_to_month"?undefined:deriveEndDate(finalStartDate,termMonths(finalTerm)??12),
             leaseTerm: finalTerm,
             accessMethod: "key_pickup",
             status: "draft",
@@ -3898,6 +3926,7 @@ export const appRouter = router({
                 // renderTemplate formats numeric money fields itself — pass the
                 // dollar amount as a number, NOT a pre-formatted string.
                 monthly_rent: finalRent / 100,
+                ...(finalTerm==="month_to_month"?{}:{early_termination_fee:finalRent/50,early_termination_notice_days:30}),
                 security_deposit: finalDeposit / 100,
                 lease_start_date: finalStartDate,
                 lease_term: finalTerm,
@@ -3950,7 +3979,7 @@ export const appRouter = router({
             await setApplicationDraftLeaseId(input.id, ctx.user.id, leaseDocumentId);
           }
 
-          // Auto-send the lease to the tenant immediately on approval — no manual "Send" step.
+          // The owner must approve the rendered lease separately.
           const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
           const landlord = await getUserByOpenId(ctx.user.openId);
 
@@ -3979,9 +4008,9 @@ export const appRouter = router({
           // The lease rendered but still has required fields the approval form
           // doesn't collect (e.g. late fee, utilities). Never send a tenant a
           // lease with blanks in it — ask the landlord to finish and send it.
-          if (draftUnresolved.length > 0) {
+          {
             if (landlord?.email) {
-              const fieldList = draftUnresolved.map(f => f.replace(/_/g, " ")).join(", ");
+              const fieldList = draftUnresolved.map(f => f.replace(/_/g, " ")).join(", ") || "confirm the completed draft";
               sendEmail({
                 to: landlord.email,
                 subject: `Finish and send the lease for ${app.applicantName ?? "your applicant"} (${finalAddress})`,
@@ -3998,53 +4027,6 @@ export const appRouter = router({
             return { success: true, draftLeaseId: leaseDocumentId, leaseAgreementId: leaseId };
           }
 
-          await updateLeaseAgreement(leaseId, ctx.user.id, { status: "sent", sentAt: new Date() } as any);
-          sendEmail({
-            to: app.applicantEmail,
-            subject: `Your Lease Agreement is Ready to Sign — ${finalAddress}`,
-            html: leaseAgreementEmail({
-              tenantName: app.applicantName ?? "Tenant",
-              landlordName: landlord?.name ?? finalLandlordName ?? "Your Landlord",
-              propertyAddress: finalAddress,
-              state,
-              monthlyRentDollars: finalRent / 100,
-              securityDepositDollars: finalDeposit / 100,
-              leaseStartDate: finalStartDate,
-              leaseTerm: finalTerm,
-              leaseUrl: `${APP_URL}/tenant/sign-lease/${leaseId}`,
-            }),
-          }).catch(() => {});
-
-          // Notify landlord that the lease was auto-sent
-          if (landlord?.email) {
-            sendEmail({
-              to: landlord.email,
-              subject: `✅ Lease Auto-Sent to ${app.applicantName} for Signing`,
-              html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-                <h2 style="color:#1B2B5E">Lease Sent — Awaiting Tenant Signature</h2>
-                <p>You approved <strong>${app.applicantName}</strong>'s application for <strong>${finalAddress}</strong>.</p>
-                <p style="background:#eff6ff;border-left:4px solid #1B2B5E;padding:12px 14px;border-radius:6px">
-                  The lease has been automatically sent to <strong>${app.applicantEmail}</strong> for signing. You'll be notified as soon as they sign so you can countersign.
-                </p>
-                <p style="margin-top:16px">
-                  <a href="${APP_URL}/leases" style="background:#1B2B5E;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:bold">
-                    View Lease →
-                  </a>
-                </p>
-                <p style="color:#9ca3af;font-size:12px;margin-top:16px">Powered by Keycove</p>
-              </div>`,
-            }).catch(() => {});
-          }
-
-          // draftLeaseId is the leaseDocument id (what /leases/draft/:id
-          // resolves), not the leaseAgreement id. Returned as null when no
-          // template existed for the state so the client can offer a manual
-          // draft path instead of routing to a 404.
-          return {
-            success: true,
-            draftLeaseId: leaseDocumentId ?? null,
-            leaseAgreementId: leaseId,
-          };
         }
       }
 
@@ -4065,211 +4047,7 @@ export const appRouter = router({
       const app = await getRentalApplicationById(input.id);
       if (!app || app.landlordUserId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
 
-      const listing = await getListingById(app.listingId);
-      const targetRentRaw = (listing as any)?.rentAmount ?? (listing as any)?.price ?? "0";
-      const targetRent = parseFloat(String(targetRentRaw).replace(/[^0-9.]/g, "")) || 0;
-      const propertyAddress = listing
-        ? `${listing.address ?? ""} ${listing.city ?? ""}, ${listing.state ?? ""} ${(listing as any).zipCode ?? ""}`.trim()
-        : "Unknown property";
-
-      const ScreeningSchema = z.object({
-        overallScore: z.number().min(0).max(100).describe("0-100 risk score, higher = higher risk per the prompt scoring bands"),
-        recommendation: z.enum(["approve", "approve_with_conditions", "manual_review", "request_more_info", "decline"]),
-        recommendationReason: z.string().describe("One-paragraph plain-English summary justifying the recommendation"),
-        income: z.object({
-          rentToIncomeRatio: z.number().nullable().describe("Monthly rent / monthly gross income. null if unverifiable."),
-          affordabilityVerdict: z.enum(["strong", "adequate", "tight", "insufficient", "unverifiable"]),
-          notes: z.string(),
-        }),
-        employment: z.object({
-          employerVerificationStatus: z.enum(["likely_real", "likely_fake", "unverifiable", "no_employer"]).describe("Realism check on employer name + occupation. 'likely_fake' if employer name looks fabricated, generic, or contradicts the stated income."),
-          tenureConcern: z.enum(["none", "short_tenure", "very_short_tenure", "no_start_date"]),
-          notes: z.string(),
-        }),
-        rentalHistory: z.object({
-          landlordReferenceQuality: z.enum(["verifiable", "thin", "missing", "suspicious"]),
-          redFlags: z.array(z.string()),
-          notes: z.string(),
-        }),
-        identity: z.object({
-          completeness: z.enum(["complete", "minor_gaps", "major_gaps"]),
-          notes: z.string(),
-        }),
-        riskFactors: z.array(z.object({
-          severity: z.enum(["high", "medium", "low"]),
-          category: z.enum(["affordability", "employment", "rental_history", "identity", "background", "fair_housing_compliance"]),
-          title: z.string(),
-          detail: z.string(),
-          actionRecommended: z.string(),
-        })),
-        verificationChecklist: z.array(z.object({
-          item: z.string(),
-          priority: z.enum(["required", "recommended", "optional"]),
-          rationale: z.string(),
-        })),
-      });
-
-      // Compact applicant payload for the model — keep just what's screening-relevant.
-      // Fair Housing: the model only sees fraud-relevant facts. Name, date of
-      // birth, occupants, pets/assistance animals, vehicle, emergency contact
-      // and free-text fields are never sent — they can reveal or proxy for
-      // protected classes (national origin, age, familial status, disability,
-      // source of income, etc.). Identity consistency uses a derived flag.
-      const nameTokens = String(app.applicantName ?? "").toLowerCase().split(/[^a-z]+/).filter(t => t.length >= 3);
-      const emailLocal = String(app.applicantEmail ?? "").toLowerCase().split("@")[0] ?? "";
-      const applicantPayload = {
-        emailContainsApplicantName: nameTokens.some(t => emailLocal.includes(t)),
-        emailDomain: String(app.applicantEmail ?? "").split("@")[1] ?? null,
-        applicantPhone: app.applicantPhone,
-        currentAddress: app.currentAddress,
-        currentLandlordName: app.currentLandlordName,
-        currentLandlordPhone: app.currentLandlordPhone,
-        currentRent: app.currentRent,
-        employerName: app.employerName,
-        employerPhone: app.employerPhone,
-        occupation: app.occupation,
-        monthlyIncome: app.monthlyIncome,
-        moveInDate: app.moveInDate,
-        backgroundCheckConsent: app.backgroundCheckConsent,
-        creditCheckConsent: app.creditCheckConsent,
-      };
-
-      const systemPrompt = `You are a senior rental application fraud analyst with 20 years of experience working for institutional property management companies across the United States. You have reviewed over 50,000 rental applications and have an encyclopedic knowledge of fraud patterns, synthetic identity schemes, and application manipulation tactics.
-
-Your job is to analyze a rental application and return a structured JSON risk assessment. You MUST always return a complete, valid JSON response — never stop mid-analysis, never return partial output, never say you cannot complete the analysis. If a field has no concerns, return an empty array []. If data is missing, note it as a concern.
-
-FRAUD PATTERNS TO CHECK — be specific, cite exact data from the application:
-
-EMPLOYMENT FRAUD:
-- Employer name is too generic (e.g. "ABC Company", "Smith Consulting", "Global Solutions LLC")
-- Employer address is a UPS Store, PMB, virtual office, or residential address
-- Job title does not match stated income (e.g. "warehouse associate" claiming $12,000/month)
-- Employment start date is suspiciously recent (less than 3 months before application)
-- Employer phone is a personal cell, Google Voice, or VoIP number
-- Self-employment with no supporting documentation offered
-
-INCOME FRAUD:
-- Monthly income is less than 3x the monthly rent — flag as insufficient
-- Monthly income is more than 10x the monthly rent with no explanation — flag as potentially inflated
-- Income source is vague ("misc income", "freelance", "investments") with no detail
-- Pay stub upload missing when income is claimed
-
-IDENTITY FRAUD:
-- Email address contains random strings, numbers, or does not match the applicant name
-- Multiple applications from same IP or same phone number (if detectable)
-- Social Security Number format issues (if provided)
-
-ADDRESS FRAUD:
-- Current address is a commercial address, PMB or virtual office
-- Previous address history has unexplained gaps
-- Addresses are in states or cities that conflict with stated employment
-- P.O. Box listed as residential address
-
-REFERENCE FRAUD:
-- Landlord reference phone number matches applicant phone number
-- Reference names are generic or identical across multiple fields
-- Reference contact information is incomplete or unverifiable
-
-TIMELINE INCONSISTENCIES:
-- Move-out date from previous address conflicts with move-in date at next address
-- Employment history has unexplained gaps of more than 6 months
-- Application dates, move-in dates, or employment dates are in the future or the distant past
-
-
-POSITIVE INDICATORS TO ACKNOWLEDGE:
-- Income clearly exceeds 3x rent
-- Long stable employment history (2+ years same employer)
-- Long rental history with same landlord
-- Background check authorized
-- Complete application with no missing fields
-- Professional email address matching applicant name
-
-SCORING (overallScore is a RISK score from 0–100; HIGHER = HIGHER RISK):
-- 0–24: low risk — strong income, verifiable employment, clean rental history, no red flags. Pair with recommendation "approve".
-- 25–49: moderate-low risk — minor concerns or missing data. Pair with "approve" or "approve_with_conditions".
-- 50–74: moderate-high risk — multiple yellow flags, thin verification, or one significant red flag. Pair with "manual_review" or "approve_with_conditions".
-- 75–100: high risk — fraud indicators, insufficient income, fake-looking employer, or pattern of red flags. Pair with "decline".
-
-The score MUST be internally consistent with your recommendation. If you recommend "decline", the score must be >= 60. If you recommend "approve", the score must be <= 40.
-
-Always be specific. Quote the exact data that triggered each concern. Do not make vague statements like "income seems low" — instead say "Stated income of $2,800/month is below the 3x rent threshold of $3,600/month for a $1,200/month unit." Return a complete JSON response every time without exception.
-
-FAIR HOUSING — NON-NEGOTIABLE:
-- You only assess fraud and verifiability: income/employer consistency, document or data tampering, identity and reference mismatches.
-- Never consider or infer race, color, religion, national origin, sex, sexual orientation, gender identity, familial status, disability, age, marital status, military status, or source of income.
-- Housing vouchers, Section 8, Social Security, disability benefits, child support, alimony and other lawful income count as income. Never treat them as negative or as "vague".
-- Every risk factor must cite the specific application data that triggered it. The landlord makes the final decision.`;
-
-      const userPrompt = `PROPERTY
-${propertyAddress}
-Target monthly rent: $${targetRent.toFixed(2)}
-
-APPLICATION
-${JSON.stringify(applicantPayload, null, 2)}`;
-
-      // Provider: Claude when ANTHROPIC_API_KEY is set, otherwise the OpenAI
-      // key that powers the rest of the app's AI features. Production only has
-      // OPENAI_API_KEY today, so screening runs on OpenAI there.
-      const openaiKey = process.env.OPENAI_API_KEY ?? "";
-      if (!ENV.anthropicApiKey && !openaiKey) {
-        throw new TRPCError({
-          code: "PRECONDITION_FAILED",
-          message: "AI screening is not configured on this server. Set OPENAI_API_KEY (or ANTHROPIC_API_KEY) in the environment.",
-        });
-      }
-      const MODEL = ENV.anthropicApiKey ? "claude-sonnet-4-6" : "gpt-4o";
-      const screeningModel = ENV.anthropicApiKey
-        ? createAnthropic({ apiKey: ENV.anthropicApiKey })(MODEL)
-        : createOpenAI({ apiKey: openaiKey })(MODEL);
-      const startedAt = Date.now();
-      console.log("[runAiScreening] starting", {
-        appId: input.id,
-        model: MODEL,
-        promptChars: systemPrompt.length + userPrompt.length,
-      });
-      try {
-        const HARD_TIMEOUT_MS = 80_000;
-        const racedTimeout = new Promise<never>((_, reject) => {
-          setTimeout(() => reject(new Error(`HARD_TIMEOUT after ${HARD_TIMEOUT_MS}ms`)), HARD_TIMEOUT_MS);
-        });
-        const generation = generateObject({
-          model: screeningModel,
-          schema: ScreeningSchema,
-          system: systemPrompt,
-          prompt: userPrompt,
-          maxRetries: 1,
-        });
-        let object: any;
-        ({ object } = await Promise.race([generation, racedTimeout]));
-        console.log("[runAiScreening] success", {
-          appId: input.id,
-          elapsedMs: Date.now() - startedAt,
-        });
-        await updateApplicationAiScreening(input.id, ctx.user.id, object);
-        return { success: true, result: object };
-      } catch (e: any) {
-        console.error("[runAiScreening] failed after", Date.now() - startedAt, "ms");
-        // Surface raw error to server logs so we can see what's actually failing
-        // (timeouts, schema-validation retries, upstream 4xx/5xx, etc.).
-        console.error("[runAiScreening] LLM call failed:", {
-          name: e?.name,
-          message: e?.message,
-          cause: e?.cause,
-          status: e?.status ?? e?.statusCode,
-          responseBody: e?.responseBody ?? e?.response?.data,
-          stack: e?.stack,
-        });
-        // Don't poison the DB with a half-baked result; surface the error to the UI
-        // so the user can retry. The deterministic rule-based panel stays as the
-        // fallback in the meantime.
-        const isAbort = e?.name === "AbortError" || /aborted|timeout|HARD_TIMEOUT/i.test(e?.message ?? "");
-        throw new TRPCError({
-          code: isAbort ? "TIMEOUT" : "INTERNAL_SERVER_ERROR",
-          message: isAbort
-            ? "AI screening timed out after 80 seconds. The model may be overloaded — please try again."
-            : (e?.message ?? "AI screening failed"),
-        });
-      }
+      return reviewSubmission(app.id,ctx.user.id,app);
     }),
   }),
 
@@ -5599,21 +5377,23 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
 
       const lease = await getLeaseById(input.leaseId);
       if (!lease || lease.landlordUserId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
+      if(lease.status!=="draft"||lease.tenantSignedAt)throw new TRPCError({code:"PRECONDITION_FAILED"});
       const signable = await getSignableLeaseDocument(lease.id);
       if (!signable) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: NO_LEASE_DOCUMENT_MESSAGE });
       }
+      if(!signable.legalDisclaimerAcknowledgedAt)throw new TRPCError({code:"PRECONDITION_FAILED",message:"Review the draft and acknowledge the lease terms before sending."});
       if (hasUnresolvedPlaceholders(signable.renderedHtml)) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: UNRESOLVED_LEASE_MESSAGE });
       }
 
-      await updateLeaseAgreement(input.leaseId, ctx.user.id, { status: "sent", sentAt: new Date() });
+      if(signable.source==="template" && lease.leaseTerm!=="month_to_month" && !/early termination fee/i.test(signable.renderedHtml??""))throw new TRPCError({code:"PRECONDITION_FAILED",message:"Review the missing early termination clause."});
 
       const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
       const landlord = await getUserByOpenId(ctx.user.openId);
-      const signUrl = `${APP_URL}/tenant/sign-lease/${input.leaseId}`;
+      const signUrl = `${APP_URL}/tenant/sign-lease/${input.leaseId}#${signingToken(lease)}`;
 
-      sendEmail({
+      if(!await sendEmail({
         to: lease.tenantEmail,
         subject: `Your Lease Agreement is Ready — ${lease.propertyAddress}`,
         html: leaseAgreementEmail({
@@ -5627,8 +5407,10 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
           leaseTerm: lease.leaseTerm ?? "12_months",
           leaseUrl: signUrl,
         }),
-      }).catch(() => {});
+      }).catch(()=>false))throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Email could not be sent. Please retry."});
 
+      await updateLeaseAgreement(lease.id,ctx.user.id,{status:"sent",sentAt:new Date()});
+      await updateLeaseDocument(signable.id,{status:"sent"});
       return { success: true };
     }),
 
@@ -5647,7 +5429,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       const lease = await getLeaseById(input.leaseId);
       if (!lease || lease.landlordUserId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
 
-      if (!["sent", "tenant_signed", "awaiting_payment"].includes(lease.status)) {
+      if (lease.status!=="sent" && !canCollect(lease)) {
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
           message: "Resend is only available while the tenant has not yet completed signing + payment.",
@@ -5662,8 +5444,8 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
 
       // Choose the email payload based on what the tenant still owes us.
       if (lease.status === "sent") {
-        const signUrl = `${APP_URL}/tenant/sign-lease/${input.leaseId}`;
-        sendEmail({
+        const signUrl = `${APP_URL}/tenant/sign-lease/${input.leaseId}#${signingToken(lease)}`;
+        if(!await sendEmail({
           to: lease.tenantEmail,
           subject: `Reminder: Your Lease Agreement is Ready — ${lease.propertyAddress}`,
           html: leaseAgreementEmail({
@@ -5677,20 +5459,20 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
             leaseTerm: lease.leaseTerm ?? "12_months",
             leaseUrl: signUrl,
           }),
-        }).catch(() => {});
+        }).catch(()=>false))throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Email could not be sent. Please retry."});
       } else {
         // Tenant signed but hasn't paid yet — re-send the payment link.
         const emailParam = encodeURIComponent(lease.tenantEmail);
         const rentPayUrl = `${APP_URL}/lease-pay/${lease.id}?email=${emailParam}&kind=rent`;
-        sendEmail({
+        if(!await sendEmail({
           to: lease.tenantEmail,
           subject: `Reminder: Pay to Activate Your Lease — ${lease.propertyAddress}`,
           html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
             <h2 style="color:#1B2B5E">Friendly Reminder — Payment Pending</h2>
-            <p>Hi ${lease.tenantName}, this is a quick nudge — your signed lease for <strong>${lease.propertyAddress}</strong> is waiting on first month's rent${lease.securityDeposit ? " and the security deposit" : ""} before your landlord countersigns.</p>
+            <p>Hi ${lease.tenantName}, this is a quick nudge — your signed lease for <strong>${lease.propertyAddress}</strong> is waiting on first month's rent${lease.securityDeposit ? " and the security deposit" : ""} before your landlord approves key pickup.</p>
             <p style="margin-top:16px"><a href="${rentPayUrl}" style="background:#F5A623;color:#3A2410;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700">Complete Payment</a></p>
           </div>`,
-        }).catch(() => {});
+        }).catch(()=>false))throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Email could not be sent. Please retry."});
       }
 
       return { success: true, status: lease.status, resentAt: new Date().toISOString() };
@@ -5704,6 +5486,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
      */
     getForSigning: publicProcedure.input(z.object({
       leaseId: z.number(),
+      signingToken:z.string().max(120).optional(),
       tenantEmail: z.string().trim().email(),
     })).mutation(async ({ input }) => {
       // Mutation (not query) so the tenant's email never lands in a GET URL.
@@ -5711,7 +5494,8 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       if (!lease || lease.tenantEmail.toLowerCase() !== input.tenantEmail.toLowerCase()) {
         throw new TRPCError({ code: "FORBIDDEN", message: "That email doesn't match this lease. Use the email your landlord has on file." });
       }
-      const doc = await getSignableLeaseDocument(lease.id);
+      requireSigningLink(lease,input.signingToken);
+      const doc = lease.status==="draft"?null:await getSignableLeaseDocument(lease.id);
       return {
         status: lease.status,
         tenantName: lease.tenantName,
@@ -5736,6 +5520,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
 
     sign: publicProcedure.input(z.object({
       leaseId: z.number(),
+      signingToken:z.string().max(120).optional(),
       tenantEmail: z.string().email(),
       signatureName: z.string().trim().min(2, "Type your full legal name to sign.").max(120),
       // The document the tenant was shown. Signing fails if the landlord has
@@ -5747,6 +5532,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       if (!lease || lease.tenantEmail.toLowerCase() !== input.tenantEmail.toLowerCase()) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Invalid lease or email mismatch." });
       }
+      requireSigningLink(lease,input.signingToken);
       if (lease.status !== "sent") {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Lease is not in a signable state." });
       }
@@ -5766,12 +5552,12 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       const signerIp = (ctx as any)?.req?.headers?.["x-forwarded-for"]?.toString().split(",")[0].trim()
         ?? (ctx as any)?.req?.ip
         ?? null;
-      await updateLeaseAgreement(lease.id, lease.landlordUserId, {
+      if(!await advanceMoveIn(lease,{
         status: "tenant_signed",
         tenantSignedAt: now,
         tenantSignatureName: input.signatureName.trim(),
         tenantSignatureIp: signerIp ?? undefined,
-      } as any);
+      }))throw new TRPCError({code:"CONFLICT"});
 
       // Evidence trail: which document (and exact content hash) was signed.
       try {
@@ -5824,7 +5610,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
         html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
           <h2 style="color:#1B2B5E">Thanks for Signing!</h2>
           <p>Hi ${lease.tenantName}, your signature for <strong>${lease.propertyAddress}</strong> is locked in.</p>
-          <p>Your landlord will countersign next. As soon as they do, we&apos;ll email you next steps — either a secure payment link for first month&apos;s rent${lease.securityDeposit ? " and the security deposit" : ""}, or — if your landlord already has your payment on file — your move-in instructions.</p>
+          <p>Your landlord will countersign next. As soon as they do, we&apos;ll email you next steps — a payment link if needed. Key pickup requires separate landlord approval after payment.</p>
           <p style="margin-top:16px;font-size:13px;color:#666">You can sign in to your tenant portal any time to check status.</p>
         </div>`,
       }).catch(() => {});
@@ -5919,103 +5705,29 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       return { success: true };
     }),
 
-    /**
-     * Mark a lease as paid (called by Stripe webhook or admin tooling once
-     * first month + deposit clear). Triggers email to landlord prompting
-     * them to countersign.
-     */
-    markPaid: publicProcedure.input(z.object({
-      leaseId: z.number(),
-      kind: z.enum(["rent", "deposit", "both"]),
-    })).mutation(async ({ input }) => {
-      const lease = await getLeaseById(input.leaseId);
-      if (!lease) throw new TRPCError({ code: "NOT_FOUND" });
+    releaseKeys: protectedProcedure.input(z.object({
+      leaseId:z.number().int(), instructions:z.string().trim().min(8).max(1000),
+      confirm:z.literal(true)
+    })).mutation(async ({ctx,input})=>{
+      const lease=await getLeaseById(input.leaseId);
+      if(!lease || lease.landlordUserId!==ctx.user.id) throw new TRPCError({code:"NOT_FOUND"});
+      if(!canRelease(lease)) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Both signatures and full move-in payment are required."});
+      const portal=await getTenantByEmail(lease.tenantEmail);
+      if(!portal||portal.landlordUserId!==ctx.user.id) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Invite this tenant to their private portal first."});
+      if(!await advanceMoveIn(lease,{status:"active",accessMethod:"key_pickup",accessInstructions:input.instructions,
+        notes:[lease.notes,"Key pickup approved by "+ctx.user.id+" at "+new Date().toISOString()].filter(Boolean).join("\n")}))
+        throw new TRPCError({code:"CONFLICT"});
 
-      const patch: Record<string, unknown> = {};
-      if (input.kind === "rent" || input.kind === "both") patch.firstMonthPaid = 1;
-      if (input.kind === "deposit" || input.kind === "both") patch.depositPaid = 1;
-
-      // Compute resulting paid state
-      const willHaveRent = patch.firstMonthPaid === 1 || lease.firstMonthPaid === 1;
-      const needsDeposit = (lease.securityDeposit ?? 0) > 0;
-      const willHaveDeposit = !needsDeposit || patch.depositPaid === 1 || lease.depositPaid === 1;
-
-      // Status branching:
-      //  - If landlord ALREADY countersigned (status === "awaiting_payment"
-      //    or "signed") and payment now clears → status = "active" and tenant
-      //    gets their key-pickup / move-in email.
-      //  - If landlord hasn't countersigned yet (legacy flow) → status = "paid"
-      //    and landlord gets the "ready to countersign" prompt.
-      const alreadyCountersigned = !!lease.landlordSignedAt;
-      if (willHaveRent && willHaveDeposit) {
-        patch.status = alreadyCountersigned ? "active" : "paid";
-        patch.paidAt = new Date();
+      const sent=await sendEmail({to:lease.tenantEmail,subject:"Keycove • Key pickup approved",
+        html:"<h2>Key pickup approved</h2><p>"+escapeText(lease.propertyAddress)+"</p><p>"+escapeText(input.instructions).replaceAll("\n","<br>")+"</p><a href='"+(process.env.VITE_APP_URL??"https://keycove.net")+"/tenant/login'>Sign in to your tenant portal</a>"}).catch(()=>false);
+      if(!sent){
+        if(!await advanceMoveIn({...lease,status:"active"},{status:"paid",notes:lease.notes,accessInstructions:lease.accessInstructions,accessMethod:lease.accessMethod}))
+          throw new TRPCError({code:"CONFLICT",message:"Email failed. Check the lease status before retrying."});
+        throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Pickup email failed. Retry from the paid lease."});
       }
-      await updateLeaseAgreement(lease.id, lease.landlordUserId, patch as any);
-
-      if (willHaveRent && willHaveDeposit) {
-        const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
-
-        if (alreadyCountersigned) {
-          // Landlord already countersigned. Payment clearing means the lease
-          // is now fully active → send tenant their move-in / key-pickup email.
-          const accessMethod = lease.accessMethod ?? "key_pickup";
-          const accessBlock = (() => {
-            if (accessMethod === "lockbox" && lease.lockboxCode) {
-              return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px">
-                <strong>Lockbox code:</strong> <span style="font-family:monospace;font-size:18px;letter-spacing:2px">${lease.lockboxCode}</span>
-                ${lease.accessInstructions ? `<br/><span style="font-size:13px;color:#374151">${lease.accessInstructions}</span>` : ""}
-              </p>`;
-            }
-            if (accessMethod === "key_pickup") {
-              return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px"><strong>Key pickup:</strong> ${lease.accessInstructions ?? "Your landlord will contact you to arrange key pickup."}</p>`;
-            }
-            if (accessMethod === "in_person") {
-              return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px"><strong>In-person handoff:</strong> ${lease.accessInstructions ?? "Your landlord will meet you at the property to hand off keys."}</p>`;
-            }
-            return lease.accessInstructions
-              ? `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px"><strong>Move-in instructions:</strong> ${lease.accessInstructions}</p>`
-              : "";
-          })();
-
-          sendEmail({
-            to: lease.tenantEmail,
-            subject: `Payment Received — Move-In Details Inside (${lease.propertyAddress})`,
-            html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-              <h2 style="color:#1B2B5E">Welcome Home — Your Lease Is Active</h2>
-              <p>Hi ${lease.tenantName}, your payment has cleared and your lease for <strong>${lease.propertyAddress}</strong> is now fully active.</p>
-              ${accessBlock}
-              <p style="margin-top:16px"><a href="${APP_URL}/tenant/dashboard" style="background:#00C896;color:#0a2a1f;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Open Tenant Portal</a></p>
-            </div>`,
-          }).catch(() => {});
-        } else {
-          // Legacy: landlord hasn't countersigned yet → prompt them.
-          const landlord = await getUserById(lease.landlordUserId);
-          if (landlord?.email) {
-            sendEmail({
-              to: landlord.email,
-              subject: `Payment Received — Countersign to Execute Lease (${lease.propertyAddress})`,
-              html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-                <h2 style="color:#1B2B5E">Payment Received — Action Required</h2>
-                <p><strong>${lease.tenantName}</strong> has paid first month&apos;s rent${needsDeposit ? " and the security deposit" : ""}.</p>
-                <p>The lease is ready for your countersignature to be fully executed.</p>
-                <p style="margin-top:16px"><a href="${APP_URL}/leases" style="background:#00C896;color:#0a2a1f;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700">Countersign Lease</a></p>
-              </div>`,
-            }).catch(() => {});
-          }
-        }
-      }
-
-      return { success: true, status: patch.status ?? lease.status };
+      return {success:true};
     }),
 
-    /**
-     * Landlord-confirmed payment receipt — for off-platform payments (Zelle,
-     * Venmo, Cash App, ACH, check, money order, cash). This is the manual
-     * counterpart to the Stripe webhook-driven `markPaid` above. Same state
-     * machine, same countersign-prompt email, just authenticated as the
-     * landlord and audit-tagged so we know it wasn't from Stripe.
-     */
     confirmPaymentReceived: protectedProcedure.input(z.object({
       leaseId: z.number(),
       kind: z.enum(["rent", "deposit", "both"]),
@@ -6027,6 +5739,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
         throw new TRPCError({ code: "NOT_FOUND" });
       }
 
+      if(!canCollect(lease)) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Countersign before recording payment."});
       const patch: Record<string, unknown> = {};
       if (input.kind === "rent" || input.kind === "both") patch.firstMonthPaid = 1;
       if (input.kind === "deposit" || input.kind === "both") patch.depositPaid = 1;
@@ -6034,10 +5747,11 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       const willHaveRent = patch.firstMonthPaid === 1 || lease.firstMonthPaid === 1;
       const needsDeposit = (lease.securityDeposit ?? 0) > 0;
       const willHaveDeposit = !needsDeposit || patch.depositPaid === 1 || lease.depositPaid === 1;
-      const alreadyCountersigned = !!lease.landlordSignedAt;
+      if(lease.stripeSubscriptionId || (input.kind==="rent" && lease.firstMonthPaid) || (input.kind==="deposit" && (!needsDeposit||lease.depositPaid)))
+        throw new TRPCError({code:"CONFLICT",message:"Payment already submitted or no balance due."});
 
       if (willHaveRent && willHaveDeposit) {
-        patch.status = alreadyCountersigned ? "active" : "paid";
+        patch.status = "paid";
         patch.paidAt = new Date();
       }
 
@@ -6047,13 +5761,13 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       const trail = `[${stamp}] Manual payment confirmation — ${input.kind}${input.method ? ` via ${input.method}` : ""}${input.note ? ` (${input.note})` : ""}`;
       patch.notes = lease.notes ? `${lease.notes}\n${trail}` : trail;
 
-      await updateLeaseAgreement(lease.id, lease.landlordUserId, patch as any);
+      if(!await advanceMoveIn(lease,patch)) throw new TRPCError({code:"CONFLICT"});
 
       // Mirror manual payment into accounting ledger as income entries so the
       // Accounting page stays in sync without the landlord double-entering.
       try {
         const today = new Date().toISOString().slice(0, 10);
-        if (input.kind === "rent" || input.kind === "both") {
+        if (!lease.firstMonthPaid && (input.kind === "rent" || input.kind === "both")) {
           await createAccountingEntry({
             userId: lease.landlordUserId,
             type: "income",
@@ -6079,59 +5793,6 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
         }
       } catch (e) {
         console.warn("[confirmPaymentReceived] auto-accounting entry failed:", e);
-      }
-
-      // Notification branching mirrors the Stripe-webhook markPaid path:
-      //  - Landlord already countersigned → tenant gets the key-pickup email.
-      //  - Not yet countersigned → landlord gets the "ready to countersign" email.
-      if (willHaveRent && willHaveDeposit) {
-        const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
-
-        if (alreadyCountersigned) {
-          const accessMethod = lease.accessMethod ?? "key_pickup";
-          const accessBlock = (() => {
-            if (accessMethod === "lockbox" && lease.lockboxCode) {
-              return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px">
-                <strong>Lockbox code:</strong> <span style="font-family:monospace;font-size:18px;letter-spacing:2px">${lease.lockboxCode}</span>
-                ${lease.accessInstructions ? `<br/><span style="font-size:13px;color:#374151">${lease.accessInstructions}</span>` : ""}
-              </p>`;
-            }
-            if (accessMethod === "key_pickup") {
-              return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px"><strong>Key pickup:</strong> ${lease.accessInstructions ?? "Your landlord will contact you to arrange key pickup."}</p>`;
-            }
-            if (accessMethod === "in_person") {
-              return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px"><strong>In-person handoff:</strong> ${lease.accessInstructions ?? "Your landlord will meet you at the property to hand off keys."}</p>`;
-            }
-            return lease.accessInstructions
-              ? `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px"><strong>Move-in instructions:</strong> ${lease.accessInstructions}</p>`
-              : "";
-          })();
-
-          sendEmail({
-            to: lease.tenantEmail,
-            subject: `Payment Received — Move-In Details Inside (${lease.propertyAddress})`,
-            html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-              <h2 style="color:#1B2B5E">Welcome Home — Your Lease Is Active</h2>
-              <p>Hi ${lease.tenantName}, your landlord confirmed your payment${input.method ? ` (via ${input.method})` : ""} and your lease for <strong>${lease.propertyAddress}</strong> is now fully active.</p>
-              ${accessBlock}
-              <p style="margin-top:16px"><a href="${APP_URL}/tenant/dashboard" style="background:#00C896;color:#0a2a1f;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Open Tenant Portal</a></p>
-            </div>`,
-          }).catch(() => {});
-        } else {
-          const landlord = await getUserById(lease.landlordUserId);
-          if (landlord?.email) {
-            sendEmail({
-              to: landlord.email,
-              subject: `Payment Confirmed — Countersign to Execute Lease (${lease.propertyAddress})`,
-              html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-                <h2 style="color:#1B2B5E">Payment Confirmed — Action Required</h2>
-                <p>You confirmed receipt of first month&apos;s rent${needsDeposit ? " and security deposit" : ""} from <strong>${lease.tenantName}</strong>${input.method ? ` (via ${input.method})` : ""}.</p>
-                <p>The lease is ready for your countersignature to be fully executed.</p>
-                <p style="margin-top:16px"><a href="${APP_URL}/leases" style="background:#00C896;color:#0a2a1f;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700">Countersign Lease</a></p>
-              </div>`,
-            }).catch(() => {});
-          }
-        }
       }
 
       return {
@@ -6401,7 +6062,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       if (!lease || lease.landlordUserId !== ctx.user.id) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
-      if (!["tenant_signed", "awaiting_payment", "paid"].includes(lease.status)) {
+      if (!lease.tenantSignedAt || lease.landlordSignedAt || !["tenant_signed", "awaiting_payment", "paid"].includes(lease.status)) {
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
           message: "Lease cannot be countersigned until the tenant has signed.",
@@ -6417,90 +6078,24 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       const needsDeposit = (lease.securityDeposit ?? 0) > 0;
       const paymentSatisfied = (lease.firstMonthPaid ?? 0) === 1 && (!needsDeposit || (lease.depositPaid ?? 0) === 1);
 
-      await updateLeaseAgreement(lease.id, ctx.user.id, {
-        status: paymentSatisfied ? "active" : "awaiting_payment",
-        landlordSignedAt: now,
-        landlordSignatureName: input.signatureName.trim(),
-        landlordSignatureIp: signerIp ?? undefined,
-        signedAt: now,
-        // Mark the payment-request emails as sent when we send them below
-        ...(paymentSatisfied ? {} : {
-          firstMonthPaymentSent: 1,
-          depositPaymentSent: needsDeposit ? 1 : 0,
-        }),
-      } as any);
-
-      const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
-      const leaseStartDateFormatted = lease.leaseStartDate
-        ? new Date(`${lease.leaseStartDate}T12:00:00Z`).toLocaleDateString("en-US", {
-            year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
-          })
-        : undefined;
-
-      if (paymentSatisfied) {
-        // ── PATH A: payment already collected → send key-pickup / move-in email
-        const accessMethod = lease.accessMethod ?? "key_pickup";
-        const accessBlock = (() => {
-          if (accessMethod === "lockbox" && lease.lockboxCode) {
-            return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px">
-              <strong>Lockbox code:</strong> <span style="font-family:monospace;font-size:18px;letter-spacing:2px">${lease.lockboxCode}</span>
-              ${lease.accessInstructions ? `<br/><span style="font-size:13px;color:#374151">${lease.accessInstructions}</span>` : ""}
-            </p>`;
-          }
-          if (accessMethod === "key_pickup") {
-            return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px">
-              <strong>Key pickup:</strong> ${lease.accessInstructions ?? "Your landlord will contact you to arrange key pickup."}
-            </p>`;
-          }
-          if (accessMethod === "in_person") {
-            return `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px">
-              <strong>In-person handoff:</strong> ${lease.accessInstructions ?? "Your landlord will meet you at the property to hand off keys."}
-            </p>`;
-          }
-          return lease.accessInstructions
-            ? `<p style="background:#ecfdf5;border-left:4px solid #10B981;padding:12px 14px;border-radius:6px"><strong>Move-in instructions:</strong> ${lease.accessInstructions}</p>`
-            : "";
-        })();
-
-        sendEmail({
-          to: lease.tenantEmail,
-          subject: `Lease Fully Executed — Move-In Details Inside (${lease.propertyAddress})`,
-          html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-            <h2 style="color:#1B2B5E">Welcome Home — Lease Is Fully Executed</h2>
-            <p>Hi ${lease.tenantName},</p>
-            <p>Your landlord has countersigned the lease for <strong>${lease.propertyAddress}</strong>.${leaseStartDateFormatted ? ` Your move-in date is <strong>${leaseStartDateFormatted}</strong>.` : ""} Because your payment is already on file, you can go straight to move-in.</p>
-            ${accessBlock}
-            <p style="margin-top:16px"><a href="${APP_URL}/tenant/dashboard" style="background:#00C896;color:#0a2a1f;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Open Tenant Portal</a></p>
-          </div>`,
-        }).catch(() => {});
-      } else {
-        // ── PATH B: payment not yet collected → send payment link
-        const emailParam = encodeURIComponent(lease.tenantEmail);
-        const rentPayUrl = `${APP_URL}/lease-pay/${lease.id}?email=${emailParam}&kind=rent`;
-        const depositPayUrl = needsDeposit ? `${APP_URL}/lease-pay/${lease.id}?email=${emailParam}&kind=deposit` : undefined;
-
-        sendEmail({
-          to: lease.tenantEmail,
-          subject: `Lease Countersigned — Final Step: Pay to Move In (${lease.propertyAddress})`,
-          html: leaseSignedPaymentEmail({
-            tenantName: lease.tenantName,
-            propertyAddress: lease.propertyAddress,
-            monthlyRentDollars: lease.monthlyRent / 100,
-            securityDepositDollars: (lease.securityDeposit ?? 0) / 100,
-            rentPaymentUrl: rentPayUrl,
-            depositPaymentUrl: depositPayUrl ?? rentPayUrl,
-            accessMethod: lease.accessMethod ?? "key_pickup",
-            lockboxCode: lease.lockboxCode ?? undefined,
-            accessInstructions: lease.accessInstructions ?? undefined,
-            leaseStartDateFormatted,
-          }),
-        }).catch(() => {});
+      if(!await advanceMoveIn(lease,{
+        status:paymentSatisfied?"paid":"awaiting_payment",landlordSignedAt:now,
+        landlordSignatureName:input.signatureName.trim(),landlordSignatureIp:signerIp,
+        signedAt:now,...(paymentSatisfied?{paidAt:lease.paidAt??now}:{})
+      })) throw new TRPCError({code:"CONFLICT"});
+      const signedDoc=await getSignableLeaseDocument(lease.id);
+      if(signedDoc){
+        await createLeaseSignature({leaseDocumentId:signedDoc.id,party:"landlord",signerName:input.signatureName,typedName:input.signatureName,signerEmail:ctx.user.email??"",ipAddress:signerIp??undefined});
+        await updateLeaseDocument(signedDoc.id,{status:"fully_signed"});
+        await logLeaseAudit({leaseAgreementId:lease.id,leaseDocumentId:signedDoc.id,actorUserId:ctx.user.id,event:"landlord_signed",details:JSON.stringify({sha256:leaseDocumentFingerprint(signedDoc)})});
       }
-
-      return { success: true, branch: paymentSatisfied ? "key_pickup" : "payment_link" };
+      if(paymentSatisfied) return {success:true,branch:"review_pickup"};
+      const url=(process.env.VITE_APP_URL??"https://keycove.net")+"/lease-pay/"+lease.id+"?email="+encodeURIComponent(lease.tenantEmail);
+      const sent=await sendEmail({to:lease.tenantEmail,subject:"Your lease is countersigned • Move-in payment",
+        html:"<p>Both parties signed the lease for "+escapeText(lease.propertyAddress)+".</p><p><a href='"+url+"'>Review move-in charges and monthly autopay</a></p><p>Key pickup requires separate approval after payment clears.</p>"}).catch(()=>false);
+      if(sent) await updateLeaseAgreement(lease.id,ctx.user.id,{firstMonthPaymentSent:1,depositPaymentSent:needsDeposit?1:0});
+      return {success:true,branch:sent?"payment_link":"resend_required"};
     }),
-
-    /** Landlord: update a draft lease */
     update: protectedProcedure.input(z.object({
       leaseId: z.number(),
       tenantName: z.string().trim().min(2).max(255).optional(),
@@ -6521,6 +6116,10 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       status: z.enum(["draft","sent","expired","terminated"]).optional(),
     })).mutation(async ({ ctx, input }) => {
       const { leaseId, ...data } = input;
+      const existingLease=await getLeaseById(leaseId);
+      if(!existingLease || existingLease.landlordUserId!==ctx.user.id) throw new TRPCError({code:"NOT_FOUND"});
+      if(existingLease.tenantSignedAt && Object.keys(data).some(k=>k!=="notes" && !(k==="status" && ["expired","terminated"].includes(data.status??""))))
+        throw new TRPCError({code:"PRECONDITION_FAILED",message:"Signed lease terms are locked."});
       // Inline Stripe-subscription cancel on terminal status flips.
       // The daily expiry cron is the safety net; this is the
       // immediate-action path so a tenant whose lease is terminated
@@ -6637,6 +6236,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
         throw new TRPCError({ code: "NOT_FOUND" });
       }
       const stamp = new Date().toISOString().slice(0, 10);
+      if(lease.tenantSignedAt||lease.landlordSignedAt||lease.paidAt||lease.stripeSubscriptionId)throw new TRPCError({code:"PRECONDITION_FAILED",message:"Signed or paid agreements cannot be reset."});
       const trail = `[${stamp}] Lease reset to draft by landlord${input.reason ? ` — ${input.reason}` : ""}. Prior status: ${lease.status}.`;
       const notes = lease.notes ? `${lease.notes}\n${trail}` : trail;
 
@@ -6705,7 +6305,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       const session=verifyTenantToken(input.tenantToken);
       const tenant=session?await getTenantById(session.id):undefined;
       if (!tenant) throw new TRPCError({ code: "UNAUTHORIZED" });
-      return (await getLeasesByTenantEmail(tenant.email)).filter(l=>l.landlordUserId===tenant.landlordUserId);
+      return (await getLeasesByTenantEmail(tenant.email)).filter(l=>l.landlordUserId===tenant.landlordUserId).map(({id,propertyAddress,status,leaseStartDate,leaseEndDate,monthlyRent})=>({id,propertyAddress,status,leaseStartDate,leaseEndDate,monthlyRent}));
     }),
 
     /**
@@ -6727,6 +6327,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
         monthlyRent: lease.monthlyRent,
         securityDeposit: lease.securityDeposit ?? 0,
         status: lease.status,
+        processing:!!lease.stripeSubscriptionId && canCollect(lease),
         firstMonthPaid: lease.firstMonthPaid ?? 0,
         depositPaid: lease.depositPaid ?? 0,
       };
@@ -6757,7 +6358,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
         if (!lease || lease.tenantEmail.toLowerCase() !== input.tenantEmail.toLowerCase()) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Lease not found" });
         }
-        if (lease.status !== "awaiting_payment" && lease.status !== "tenant_signed") {
+        if (!canCollect(lease) || lease.firstMonthPaid || lease.stripeSubscriptionId) {
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This lease is not awaiting payment." });
         }
         const sub = await getUserSubscription(lease.landlordUserId);
@@ -6838,8 +6439,9 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
           metadata: {
             leaselyLeaseId: String(lease.id),
             leaselyAutopaySetup: "true",
+            moveInOwner:String(lease.landlordUserId),
           },
-        },direct);
+        },{...direct,idempotencyKey:"movein-"+lease.id+"-"+lease.depositPaid+"-"+lease.landlordSignedAt!.getTime()});
 
         return { sessionUrl: session.url };
       }),
