@@ -19,7 +19,7 @@ import {
   propertyManagerAccess, InsertPropertyManagerAccess, PropertyManagerAccess,
   vendorDispatchRequests, InsertVendorDispatchRequest, VendorDispatchRequest,
   rentPayments, InsertRentPayment, RentPayment,
-  tenantPortalAccounts, InsertTenantPortalAccount, TenantPortalAccount,
+  pushDevices, tenantPortalAccounts, InsertTenantPortalAccount, TenantPortalAccount,
   supportTickets, InsertSupportTicket, SupportTicket,
   supportReplies, InsertSupportReply,
   cremeAgents, InsertCremeAgent, CremeAgent,
@@ -2145,8 +2145,11 @@ export async function consumePortalCode(id:number,digest:string){
 export async function revokePortal(id:number,owner:number){
   const db=await getDb();
   if(!db)throw new Error("Database unavailable");
-  await db.update(tenantPortalAccounts).set({status:"inactive",accessToken:null,tokenExpiresAt:null})
-    .where(and(eq(tenantPortalAccounts.id,id),eq(tenantPortalAccounts.landlordUserId,owner)));
+  await db.transaction(async tx=>{
+    const [result]=await tx.update(tenantPortalAccounts).set({status:"inactive",accessToken:null,tokenExpiresAt:null})
+      .where(and(eq(tenantPortalAccounts.id,id),eq(tenantPortalAccounts.landlordUserId,owner)));
+    if(result.affectedRows)await tx.update(pushDevices).set({enabled:0,tenantAccountId:null,email:null}).where(eq(pushDevices.tenantAccountId,id));
+  });
 }
 export async function portalPayments(owner:number,listingId:number|null,email:string,crmId?:number){
   const db=await getDb();

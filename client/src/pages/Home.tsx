@@ -1,3 +1,4 @@
+import {canSellProHere} from "@/native/platform";
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -169,7 +170,7 @@ export default function Home() {
               </div>
               <p className="text-lg text-white/80 max-w-lg">Send private rent links, track leases and let AI draft your next follow-up. Keycove Pro covers your whole portfolio for <strong className="text-white">$25 a month.</strong></p>
               <div className="flex flex-wrap gap-3">
-                <Link href={isAuthenticated?"/dashboard":"/pricing"} className="bg-indigo-600 rounded-xl px-5 py-3 font-bold text-white hover:bg-indigo-500">{isAuthenticated?"Open dashboard →":"Get Keycove Pro →"}</Link>
+                <Link href={isAuthenticated||!canSellProHere()?"/dashboard":"/pricing"} className="bg-indigo-600 rounded-xl px-5 py-3 font-bold text-white hover:bg-indigo-500">{isAuthenticated||!canSellProHere()?"Open dashboard →":"Get Keycove Pro →"}</Link>
                 <Link href="/tenant/login" className="border border-white/40 rounded-xl px-5 py-3 font-semibold text-white hover:bg-white/10">Tenant sign-in</Link>
               </div>
               <div className="border-t border-white/20 pt-5 text-white/80 font-semibold">Looking for a rental?</div>

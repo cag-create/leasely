@@ -59,7 +59,7 @@ export const pushRouter = router({
       const decoded = verifyTenantSessionToken(input.tenantSessionToken);
       if (!decoded) throw new TRPCError({ code: "UNAUTHORIZED", message: "Tenant session expired" });
       const [tenant] = await db.select().from(tenantPortalAccounts).where(eq(tenantPortalAccounts.id, decoded.id)).limit(1);
-      if (!tenant) throw new TRPCError({ code: "UNAUTHORIZED" });
+      if (!tenant || tenant.status !== "active") throw new TRPCError({ code: "UNAUTHORIZED" });
       tenantAccountId = tenant.id;
       email = tenant.email.toLowerCase();
     } else {
