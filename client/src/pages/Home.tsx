@@ -146,7 +146,7 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background overflow-x-clip">
       <Navbar />
 
       {/* ═══════════════════════════════════════════════════════
@@ -162,38 +162,17 @@ export default function Home() {
             {/* Left — copy */}
             <div className="space-y-8">
               <div>
-                <Link href="/list-property" className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#4F46E5]/25 bg-[#4F46E5]/8 text-[#4F46E5] text-xs font-semibold mb-6 hover:bg-[#4F46E5]/15 transition-colors">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  New: Keycove Market Intelligence — try it on any listing
-                  <ChevronRight className="h-3 w-3" />
-                </Link>
+                <p className="text-indigo-200 font-semibold mb-5">For independent landlords</p>
                 <h1 className="text-5xl md:text-6xl lg:text-7xl font-black text-white leading-[1.05] tracking-tight">
-                  Your rental business,
-                  <br />
-                  <span className="text-gradient">on autopilot.</span>
+                  Collect rent.<br/><span className="text-indigo-200">Stay ahead of repairs.</span>
                 </h1>
               </div>
-
-              <p className="text-lg md:text-xl text-white/65 leading-relaxed max-w-lg">
-                List, screen, sign, collect, and dispatch — every step of the lease lifecycle on a single screen. <span className="text-white font-semibold">$25/month flat.</span> No per-unit fees. No cut of your work orders. <span className="text-[#4F46E5] font-semibold">We don't nickel-and-dime.</span>
-              </p>
-
-              {/* Competitive strip */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white/40">
-                <span className="text-white/60 font-semibold">vs.</span>
-                {[
-                  { name: "AppFolio", price: "~$1.49/unit, ~$298/mo min" },
-                  { name: "Buildium", price: "from $65/mo" },
-                  { name: "Avail", price: "$9/unit/mo (Unlimited Plus)" },
-                ].map(c => (
-                  <span key={c.name} className="inline-flex items-center gap-1">
-                    <span className="text-white/70 font-medium">{c.name}</span>
-                    <span className="text-white/35">{c.price}</span>
-                  </span>
-                ))}
-                <span className="text-white/25">(published pricing as of Nov 2026)</span>
+              <p className="text-lg text-white/80 max-w-lg">Send private rent links, track leases and let AI draft your next follow-up. Keycove Pro covers your whole portfolio for <strong className="text-white">$25 a month.</strong></p>
+              <div className="flex flex-wrap gap-3">
+                <Link href={isAuthenticated?"/dashboard":"/pricing"} className="bg-indigo-600 rounded-xl px-5 py-3 font-bold text-white hover:bg-indigo-500">{isAuthenticated?"Open dashboard →":"Get Keycove Pro →"}</Link>
+                <Link href="/tenant/login" className="border border-white/40 rounded-xl px-5 py-3 font-semibold text-white hover:bg-white/10">Tenant sign-in</Link>
               </div>
-
+              <div className="border-t border-white/20 pt-5 text-white/80 font-semibold">Looking for a rental?</div>
               {/* Search — find rentals by city / address */}
               <div className="flex flex-col sm:flex-row gap-2 max-w-xl">
                 <div className="relative flex-1">
@@ -213,21 +192,6 @@ export default function Home() {
                 >
                   <Search className="h-5 w-5" /> Search
                 </Button>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <a href={getLoginUrl()}>
-                  <Button size="lg" className="btn-teal text-base px-8 h-12 w-full sm:w-auto gap-2">
-                    Start Free Today
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </a>
-                <Link href="/marketplace">
-                  <Button size="lg" variant="outline" className="text-base px-8 h-12 w-full sm:w-auto gap-2 border-white/20 text-white hover:bg-white/8 bg-transparent">
-                    <Map className="h-4 w-4" />
-                    Browse all rentals
-                  </Button>
-                </Link>
               </div>
 
               <p className="text-sm text-white/50">

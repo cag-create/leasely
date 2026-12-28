@@ -225,8 +225,8 @@ export default function TenantDashboard() {
                   {daysUntilLeaseEnd > 0 ? `${daysUntilLeaseEnd} days left on lease` : "Lease expired"}
                 </Badge>
               )}
-              {tenant?.listingId && (
-                <Link href={`/pay/${tenant.listingId}`}>
+              {data?.payPath && (
+                <Link href={data.payPath}>
                   <Button size="sm" className="font-bold gap-1.5" style={{ background: ACCENT, color: "#3A2410" }}>
                     <CreditCard className="h-3.5 w-3.5" /> Pay Rent Now
                   </Button>
@@ -269,8 +269,8 @@ export default function TenantDashboard() {
               {lastPayment && (
                 <p className="text-xs text-gray-400">Last paid: {formatDate(lastPayment.createdAt)}</p>
               )}
-              {tenant?.listingId && (
-                <Link href={`/pay/${tenant.listingId}`}>
+              {data?.payPath && (
+                <Link href={data.payPath}>
                   <Button className="w-full mt-4 font-bold gap-2" style={{ background: ACCENT, color: "#3A2410" }}>
                     <CreditCard className="h-4 w-4" /> Pay Rent
                   </Button>
@@ -368,10 +368,10 @@ export default function TenantDashboard() {
                 )}
                 <div className="flex justify-between font-black border-t border-dashed border-gray-200 pt-1.5"><span>Total due</span><span>{formatCents(data?.balanceCents ?? 0)}</span></div>
               </div>
-              {tenant?.listingId && (
-                <Link href={`/pay/${tenant.listingId}`}>
+              {data?.payPath && (
+                <Link href={data.payPath}>
                   <Button className="w-full mt-4 font-bold gap-1.5" style={{ background: ACCENT, color: "#fff" }}>
-                    <CreditCard className="h-4 w-4" /> Pay {formatCents(data?.balanceCents ?? 0)}
+                    <CreditCard className="h-4 w-4" /> Review payment
                   </Button>
                 </Link>
               )}
@@ -380,8 +380,8 @@ export default function TenantDashboard() {
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
             <div className="p-6 border-b border-gray-100 flex items-center justify-between">
               <h2 className="font-black text-gray-900 text-xl">Payment History</h2>
-              {tenant?.listingId && (
-                <Link href={`/pay/${tenant.listingId}`}>
+              {data?.payPath && (
+                <Link href={data.payPath}>
                   <Button size="sm" className="font-bold gap-1.5" style={{ background: ACCENT, color: "#3A2410" }}>
                     <CreditCard className="h-3.5 w-3.5" /> Make a Payment
                   </Button>

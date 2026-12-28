@@ -1,3 +1,6 @@
+import { operations } from "./operations";
+import { consumePortalCode, revokePortal, portalPayments, findPortalRental } from "./db";
+import { portalSecret, codeDigest, newCode, throttle, portalInvite, publicTenant, remaining } from "./portalAccess";
 import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -25,7 +28,7 @@ import { createPatchedFetch } from "./_core/patchedFetch";
 // Signed tenant session token: base64url(payload).hmac
 const TENANT_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 function tenantTokenSecret() {
-  return process.env.JWT_SECRET || "";
+  return portalSecret();
 }
 function signTenantToken(tenantId: number): string {
   const payload = Buffer.from(JSON.stringify({ id: tenantId, ts: Date.now() })).toString("base64url");
@@ -133,7 +136,7 @@ import {
   getCrmNotes, createCrmNote,
   getWorkOrdersForProperty, getRentPaymentsForListing,
   // Tenant portal
-  getTenantByEmail, getTenantByToken, createTenantAccount, updateTenantToken,
+  getTenantByEmail, createTenantAccount, updateTenantToken,
   getTenantsByLandlord, getTenantById, getUserById,
   // Support tickets
   createSupportTicket, getSupportTickets, getSupportTicketById,
@@ -690,6 +693,7 @@ const NO_LEASE_DOCUMENT_MESSAGE =
   "Attach the lease document first: create it from a state template or upload your own lease, then send it.";
 
 export const appRouter = router({
+  operations,
   system: systemRouter,
   // Lease document + template system (Phase 2). Distinct from the existing
   // `leases` router below, which handles the lease_agreements status row.
@@ -708,8 +712,9 @@ export const appRouter = router({
       const sub = await getUserSubscription(opts.ctx.user.id);
       // Admins are always treated as Pro — independent of payment status.
       const isAdmin = opts.ctx.user.role === "admin";
+      const {passwordHash,emailVerifyToken,emailVerifyExpires,passwordResetToken,passwordResetExpires,tokenVersion,...profile}=opts.ctx.user;
       return {
-        ...opts.ctx.user,
+        ...profile,
         tier: isAdmin ? "paid" : (sub?.tier ?? "free"),
         subStatus: isAdmin ? "active" : (sub?.status ?? null),
         brandName: sub?.brandName ?? null,
@@ -1240,7 +1245,8 @@ export const appRouter = router({
     }).optional()).mutation(async ({ ctx, input }) => {
       const stripe = getStripe();
       if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured. Please add STRIPE_SECRET_KEY in Settings → Payment." });
-      const origin = (ctx.req as any).headers?.origin ?? APP_URL;
+      if ((await getUserSubscription(ctx.user.id))?.tier === "paid") throw new TRPCError({code:"CONFLICT",message:"Pro is already active. Open your dashboard."});
+      const origin = APP_URL;
       // Flat $25/mo — no separate setup fee, no trial. The first $25 charges at
       // signup and covers month one (which includes the free website, logo &
       // domain built by CBP); $25/mo recurring thereafter.
@@ -1249,26 +1255,15 @@ export const appRouter = router({
         : { price_data: { currency: "usd", product_data: { name: LEASELY_PRO.name, description: LEASELY_PRO.description }, unit_amount: LEASELY_PRO.monthlyPrice, recurring: { interval: "month" as const } }, quantity: 1 };
       const session = await stripe.checkout.sessions.create({
         mode: "subscription",
+        subscription_data: { metadata: { user_id: String(ctx.user.id), product: "keycove_pro" } },
         line_items: [subscriptionLineItem],
         customer_email: ctx.user.email ?? undefined,
         client_reference_id: ctx.user.id.toString(),
-        metadata: { user_id: ctx.user.id.toString(), customer_email: ctx.user.email ?? "", customer_name: ctx.user.name ?? "", referral_code: input?.referralCode ?? "" },
+        metadata: { product:"keycove_pro", user_id: ctx.user.id.toString(), customer_email: ctx.user.email ?? "", customer_name: ctx.user.name ?? "", referral_code: input?.referralCode ?? "" },
         success_url: `${origin}/portal-setup?session_id={CHECKOUT_SESSION_ID}&pro_welcome=1`,
         cancel_url: `${origin}/pro`,
       });
       return { url: session.url };
-    }),
-
-    /** Simulate upgrade to paid tier (in production, wire to Stripe) */
-    upgradeToPaid: protectedProcedure.mutation(async ({ ctx }) => {
-      await upsertUserSubscription({
-        userId: ctx.user.id,
-        tier: "paid",
-        status: "active",
-      });
-      // Also set accountType to landlord if not already
-      await setAccountType(ctx.user.id, "landlord");
-      return { success: true };
     }),
 
     /** Set account type during onboarding (renter vs landlord) */
@@ -1604,7 +1599,7 @@ export const appRouter = router({
         const decoded = verifyCrmRentToken(input.token);
         if (!decoded) throw new TRPCError({ code: "NOT_FOUND", message: "Invalid payment link" });
         const tenant = await getCrmTenantById(decoded.ct);
-        if (!tenant) throw new TRPCError({ code: "NOT_FOUND", message: "This payment link is no longer valid." });
+        if (!tenant || tenant.status!=="active") throw new TRPCError({ code: "NOT_FOUND", message: "This payment link is no longer valid." });
         const property = await getCrmPropertyById(tenant.crmPropertyId, tenant.userId);
         const sub = await getUserSubscription(tenant.userId);
         const bankReady = !!sub?.stripeConnectAccountId && sub.stripeConnectStatus === "active";
@@ -1631,7 +1626,7 @@ export const appRouter = router({
         const decoded = verifyCrmRentToken(input.token);
         if (!decoded) throw new TRPCError({ code: "NOT_FOUND", message: "Invalid payment link" });
         const tenant = await getCrmTenantById(decoded.ct);
-        if (!tenant) throw new TRPCError({ code: "NOT_FOUND", message: "This payment link is no longer valid." });
+        if (!tenant || tenant.status!=="active") throw new TRPCError({ code: "NOT_FOUND", message: "This payment link is no longer valid." });
         const sub = await getUserSubscription(tenant.userId);
         if (!sub || !sub.stripeConnectAccountId) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Landlord has not set up payments" });
@@ -2170,7 +2165,8 @@ export const appRouter = router({
       photos: z.array(z.string().url()).optional(), // photo URLs from tenant
     })).mutation(async ({ input }) => {
       // Authenticate via tenant portal token
-      const tenant = await getTenantByToken(input.tenantToken);
+      const session=verifyTenantToken(input.tenantToken);
+      const tenant=session?await getTenantById(session.id):undefined;
       if (!tenant || tenant.status !== "active") {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired tenant session." });
       }
@@ -3255,6 +3251,7 @@ export const appRouter = router({
       if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN" });
       const tenant = await getCrmTenantById(input.crmTenantId);
       if (!tenant || tenant.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
+      if(tenant.status!=="active")throw new TRPCError({code:"PRECONDITION_FAILED",message:"Choose an active tenant."});
       const bankReady = !!sub.stripeConnectAccountId && sub.stripeConnectStatus === "active";
       const token = signCrmRentToken(tenant.id);
       return { token, url: `${APP_URL}/pay/rent/${token}`, bankReady };
@@ -3273,6 +3270,7 @@ export const appRouter = router({
       const tenant = await getCrmTenantById(input.crmTenantId);
       if (!tenant || tenant.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
       if (!tenant.email) throw new TRPCError({ code: "BAD_REQUEST", message: "This tenant has no email on file." });
+      if(tenant.status!=="active")throw new TRPCError({code:"PRECONDITION_FAILED",message:"Choose an active tenant."});
       const bankReady = !!sub.stripeConnectAccountId && sub.stripeConnectStatus === "active";
       if (!bankReady) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Connect your bank account first (Payouts) so rent routes to you." });
       const token = signCrmRentToken(tenant.id);
@@ -3282,8 +3280,8 @@ export const appRouter = router({
       const html = `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:24px">
         <h2 style="color:#1B2B5E">Pay your rent online</h2>
         <p>Hi ${first}, ${brand} invites you to pay rent securely through Keycove.</p>
-        <p style="margin:20px 0"><a href="${url}" style="background:#4F46E5;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px;display:inline-block">Pay rent &amp; set up autopay →</a></p>
-        <p style="color:#6b7280;font-size:13px">On that page you can pay this month by bank (free) or card, and turn on <strong>autopay</strong> so rent drafts automatically each month — no more reminders.</p>
+        <p style="margin:20px 0"><a href="${url}" style="background:#4F46E5;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px;display:inline-block">Review rent payment →</a></p>
+        <p style="color:#6b7280;font-size:13px">Review the amount and available payment methods before confirming.</p>
         <p style="color:#9ca3af;font-size:12px">Link is private to you. If you didn't expect this, ignore it.</p>
       </div>`;
       const sent = await sendEmail({ to: tenant.email, subject: `Pay your rent online — ${brand}`, html });
@@ -3335,37 +3333,32 @@ export const appRouter = router({
   }),
   // ─── Tenant Portal Router ────────────────────────────────────────────────────
   tenant: router({
-    /** Send a 6-digit magic-link login code to the tenant's email */
     sendLoginLink: publicProcedure.input(z.object({
-      email: z.string().email(),
-    })).mutation(async ({ input }) => {
-      const tenant = await getTenantByEmail(input.email);
-      if (!tenant) throw new TRPCError({ code: "NOT_FOUND", message: "No tenant account found with that email. Contact your landlord to get set up." });
-      // Generate a 6-digit numeric token
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
-      await updateTenantToken(tenant.id, code, expiresAt);
-      // In production, send via email. For now, notify owner and return code in dev.
-      await notifyOwner({
-        title: `Tenant Login Code: ${tenant.name}`,
-        content: `Tenant ${tenant.name} (${input.email}) requested login code: ${code} (expires in 15 min)`,
-      });
-      return { sent: true };
-    }),
-    /** Verify the 6-digit code and return a session token */
-    verifyToken: publicProcedure.input(z.object({
-      token: z.string().length(6),
-    })).mutation(async ({ input }) => {
-      const tenant = await getTenantByToken(input.token);
-      if (!tenant) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired code. Please request a new one." });
-      if (!tenant.tokenExpiresAt || new Date() > tenant.tokenExpiresAt) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "Code has expired. Please request a new one." });
+      email: z.string().trim().email().max(320).toLowerCase(),
+    })).mutation(async ({ input, ctx }) => {
+      throttle("request:"+ctx.req.ip,15);
+      throttle("send:"+input.email,3);
+      const tenant=await getTenantByEmail(input.email);
+      if(tenant){
+        const code=newCode();
+        const digest=codeDigest(tenant.id,code);
+        await updateTenantToken(tenant.id,digest,new Date(Date.now()+900000));
+        const sent=await sendEmail({to:tenant.email,subject:"Your Keycove sign-in code",html:`<h2>Sign in to Keycove</h2><p>Your code is <strong>${code}</strong>. It expires in 15 minutes. Never share it with anyone.</p>`});
+        if(!sent){
+          await consumePortalCode(tenant.id,digest);
+          throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Email delivery failed. Please contact your landlord."});
+        }
       }
-      // Clear token after use
-      await updateTenantToken(tenant.id, null, null);
-      // Return a HMAC-signed session token (30-day TTL)
-      const sessionToken = signTenantToken(tenant.id);
-      return { token: sessionToken, tenantId: tenant.id };
+      return { sent:true };
+    }),
+    verifyToken: publicProcedure.input(z.object({
+      email:z.string().trim().email().max(320).toLowerCase(),token:z.string().regex(/^[0-9]{6}$/),
+    })).mutation(async ({input,ctx})=>{
+      throttle("verify-ip:"+ctx.req.ip,30);
+      throttle("verify:"+input.email,6);
+      const tenant=await getTenantByEmail(input.email);
+      if(!tenant || !await consumePortalCode(tenant.id,codeDigest(tenant.id,input.token))) throw new TRPCError({code:"UNAUTHORIZED",message:"Invalid or expired code. Request a new one."});
+      return {token:signTenantToken(tenant.id),tenantId:tenant.id};
     }),
     /** Get tenant portal data by session token (from localStorage) */
     getPortalData: publicProcedure.input(z.object({
@@ -3375,10 +3368,9 @@ export const appRouter = router({
       if (!decoded) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired session. Please sign in again." });
       const tenant = await getTenantById(decoded.id);
       if (!tenant) throw new TRPCError({ code: "NOT_FOUND" });
-      // Get payment history for this tenant's listing
-      const payments = tenant.listingId ? await getPaymentsByLandlord(tenant.landlordUserId) : [];
-      const myPayments = payments.filter((p: any) => p.listingId === tenant.listingId);
-
+      const crmId=await findPortalRental(tenant.landlordUserId,tenant.email);
+      const myPayments=await portalPayments(tenant.landlordUserId,tenant.listingId,tenant.email,crmId);
+      const payPath=crmId?`/pay/rent/${signCrmRentToken(crmId)}`:tenant.listingId?`/pay/${tenant.listingId}`:null;
       // Rent-ledger balance: unpaid rent periods + any accrued late fees for
       // this tenant. Best-effort — the portal must still render if this fails.
       let rentDueCents = 0, lateFeeCents = 0, unpaidPeriods = 0;
@@ -3388,49 +3380,57 @@ export const appRouter = router({
           const { rentPayments } = await import("../drizzle/schema");
           const { and, eq, inArray } = await import("drizzle-orm");
           const ledger = await db.select().from(rentPayments)
-            .where(and(eq(rentPayments.tenantEmail, tenant.email), inArray(rentPayments.status, ["pending", "late", "partial"])));
+            .where(and(eq(rentPayments.landlordUserId,tenant.landlordUserId),eq(rentPayments.tenantEmail, tenant.email), inArray(rentPayments.status, ["pending", "late", "partial"])));
           for (const r of ledger as any[]) {
-            rentDueCents += r.amountCents ?? 0;
-            lateFeeCents += r.lateFeeCents ?? 0;
+            const due=remaining(r);
+            rentDueCents += due.rent;
+            lateFeeCents += due.fee;
             unpaidPeriods += 1;
           }
         }
       } catch { /* balance is best-effort */ }
 
-      return { tenant, payments: myPayments, balanceCents: rentDueCents + lateFeeCents, rentDueCents, lateFeeCents, unpaidPeriods };
+      return { payPath, tenant: publicTenant(tenant), payments: myPayments, balanceCents: rentDueCents + lateFeeCents, rentDueCents, lateFeeCents, unpaidPeriods };
     }),
     /** Landlord: list all tenants they've invited */
     listTenants: protectedProcedure.query(async ({ ctx }) => {
-      return getTenantsByLandlord(ctx.user.id);
+      return (await getTenantsByLandlord(ctx.user.id)).map(publicTenant);
     }),
     /** Landlord: invite a tenant to the portal */
     inviteTenant: protectedProcedure.input(z.object({
-      name: z.string().min(1),
-      email: z.string().email(),
-      phone: z.string().optional(),
-      listingId: z.number().optional(),
-      leaseId: z.number().optional(),
-      monthlyRentCents: z.number().optional(),
+      name:z.string().trim().min(1).max(255),
+      email:z.string().trim().email().max(320).toLowerCase(),
+      phone:z.string().max(30).optional(),
+      listingId:z.number().int().positive().optional(),
+      monthlyRentCents:z.number().int().positive().max(5000000).optional(),
       leaseStart: z.string().optional(),
       leaseEnd: z.string().optional(),
     })).mutation(async ({ ctx, input }) => {
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN", message: "Tenant portal invitations require a Pro subscription." });
+      throttle("invite:"+ctx.user.id,60);
+      if(input.listingId && (await getListingById(input.listingId))?.userId!==ctx.user.id) throw new TRPCError({code:"FORBIDDEN"});
+      if(input.leaseStart && input.leaseEnd && input.leaseStart>input.leaseEnd) throw new TRPCError({code:"BAD_REQUEST",message:"Lease end must follow the start date."});
+      if(await getTenantByEmail(input.email)) throw new TRPCError({code:"CONFLICT",message:"That email already has portal access. Check My Tenants to resend."});
       const id = await createTenantAccount({
         ...input,
         landlordUserId: ctx.user.id,
         leaseStart: input.leaseStart ? new Date(input.leaseStart) : undefined,
         leaseEnd: input.leaseEnd ? new Date(input.leaseEnd) : undefined,
       });
-      // Notify owner
-      await notifyOwner({ title: "New Tenant Invited", content: `${ctx.user.name} invited ${input.name} (${input.email}) to the tenant portal.` });
-      return { id };
+      return {id,sent:await portalInvite(input.email)};
+    }),
+    resendInvite:protectedProcedure.input(z.object({id:z.number().int()})).mutation(async({ctx,input})=>{
+      const tenant=await getTenantById(input.id);
+      if(!tenant || tenant.landlordUserId!==ctx.user.id || (await getUserSubscription(ctx.user.id))?.tier!=="paid") throw new TRPCError({code:"FORBIDDEN"});
+      throttle("resend:"+input.id,3);
+      return {sent:await portalInvite(tenant.email)};
     }),
     /** Landlord: remove a tenant */
     removeTenant: protectedProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
       const tenant = await getTenantById(input.id);
       if (!tenant || tenant.landlordUserId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
-      await updateTenantToken(input.id, null, null); // deactivate
+      await revokePortal(input.id,ctx.user.id);
       return { success: true };
     }),
 
@@ -3456,6 +3456,7 @@ export const appRouter = router({
     })).query(async ({ input }) => {
       const decoded = verifyTenantToken(input.sessionToken);
       if (!decoded) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired session." });
+      if(!await getTenantById(decoded.id)) throw new TRPCError({code:"UNAUTHORIZED"});
       const favs = await getTenantFavoriteVendors(decoded.id);
       const hydrated = await Promise.all(favs.map(async f => ({
         ...f,
@@ -3502,6 +3503,7 @@ export const appRouter = router({
     })).mutation(async ({ input }) => {
       const decoded = verifyTenantToken(input.sessionToken);
       if (!decoded) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired session." });
+      if(!await getTenantById(decoded.id)) throw new TRPCError({code:"UNAUTHORIZED"});
       await clearTenantFavoriteVendor(decoded.id, input.category);
       return { success: true };
     }),
@@ -5827,16 +5829,13 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
       // Auto-provision the tenant portal account so the tenant can pay rent,
       // file repair requests, and view documents without a second manual
       // invite step. Idempotent: if a portal account already exists for this
-      // email, we reuse it and just refresh the magic-link token.
+      // email, reuse it only for the same landlord.
       try {
-        let portalAccountId: number;
         const existing = await getTenantByEmail(lease.tenantEmail);
-        if (existing) {
-          portalAccountId = existing.id;
-        } else {
+        if (!existing) {
           const parseDateString = (s?: string | null) =>
             s ? new Date(`${s}T12:00:00Z`) : undefined;
-          portalAccountId = await createTenantAccount({
+          await createTenantAccount({
             landlordUserId: lease.landlordUserId,
             leaseId: lease.id,
             listingId: lease.listingId ?? undefined,
@@ -5848,31 +5847,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
             leaseEnd: parseDateString(lease.leaseEndDate),
           });
         }
-        // Magic-link token (30-day TTL). Refreshed on every sign so the
-        // welcome email always carries a working link, even for legacy
-        // accounts whose token expired.
-        const portalToken = randomBytes(32).toString("hex");
-        const portalTokenExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-        await updateTenantToken(portalAccountId, portalToken, portalTokenExpiresAt);
-
-        const portalSignInUrl = `${APP_URL}/tenant-portal/signin?token=${portalToken}`;
-        sendEmail({
-          to: lease.tenantEmail,
-          subject: `Your Tenant Portal is Ready — ${lease.propertyAddress}`,
-          html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
-            <h2 style="color:#1B2B5E">Welcome to Your Tenant Portal</h2>
-            <p>Hi ${lease.tenantName}, your tenant portal for <strong>${lease.propertyAddress}</strong> is now active.</p>
-            <p>From the portal you can:</p>
-            <ul>
-              <li>Pay rent (one-time or autopay)</li>
-              <li>Submit repair / maintenance requests</li>
-              <li>View your lease documents and payment history</li>
-              <li>Message your landlord</li>
-            </ul>
-            <p style="margin-top:20px"><a href="${portalSignInUrl}" style="background:#1B2B5E;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700">Sign in to Your Portal</a></p>
-            <p style="font-size:12px;color:#666;margin-top:16px">This sign-in link is valid for 30 days. If it expires, request a new one from the portal sign-in page using the email on your lease.</p>
-          </div>`,
-        }).catch(() => {});
+        if(!existing || existing.landlordUserId===lease.landlordUserId) await portalInvite(lease.tenantEmail);
       } catch (err) {
         console.warn("[leases.sign] tenant portal auto-provision failed:", err);
       }
@@ -6711,9 +6686,10 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
     getByTenantEmail: publicProcedure.input(z.object({
       tenantToken: z.string(),
     })).query(async ({ input }) => {
-      const tenant = await getTenantByToken(input.tenantToken);
+      const session=verifyTenantToken(input.tenantToken);
+      const tenant=session?await getTenantById(session.id):undefined;
       if (!tenant) throw new TRPCError({ code: "UNAUTHORIZED" });
-      return getLeasesByTenantEmail(tenant.email);
+      return (await getLeasesByTenantEmail(tenant.email)).filter(l=>l.landlordUserId===tenant.landlordUserId);
     }),
 
     /**

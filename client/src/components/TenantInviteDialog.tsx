@@ -35,11 +35,16 @@ export default function TenantInviteDialog({ open, onOpenChange, listings = [] }
     leaseEnd: "",
   });
 
-  const { data: tenants = [], isLoading } = trpc.tenant.listTenants.useQuery();
+  const { data: tenants = [], isLoading } = trpc.tenant.listTenants.useQuery(undefined,{enabled:open});
 
+  const delivery=({sent}:{sent:boolean})=> {
+    if(sent) toast.success("Invitation accepted by the email service.");
+    else toast.error("Portal saved, but email failed. Check email settings and resend.");
+  };
+  const resend=trpc.tenant.resendInvite.useMutation({onSuccess:delivery,onError:e=>toast.error(e.message)});
   const inviteMutation = trpc.tenant.inviteTenant.useMutation({
-    onSuccess: () => {
-      toast.success("Tenant invited! They'll receive a magic-link to their portal.");
+    onSuccess: (result) => {
+      delivery(result);
       utils.tenant.listTenants.invalidate();
       setForm({ name: "", email: "", phone: "", listingId: "", monthlyRent: "", leaseStart: "", leaseEnd: "" });
       setView("list");
@@ -70,7 +75,7 @@ export default function TenantInviteDialog({ open, onOpenChange, listings = [] }
   };
 
   const copyPortalLink = (email: string, id: number) => {
-    const link = `${window.location.origin}/tenant/login?email=${encodeURIComponent(email)}`;
+    const link = `${window.location.origin}/tenant/login`;
     navigator.clipboard.writeText(link);
     setCopied(id);
     setTimeout(() => setCopied(null), 2000);
@@ -132,19 +137,19 @@ export default function TenantInviteDialog({ open, onOpenChange, listings = [] }
             ) : (
               <>
                 {(tenants as any[]).map((tenant) => (
-                  <div key={tenant.id} className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 hover:border-gray-200 transition-colors">
+                  <div key={tenant.id} className="flex flex-wrap items-center gap-3 p-3 rounded-xl border border-gray-100 hover:border-gray-200 transition-colors">
                     <div className="h-10 w-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: BRAND }}>
                       {tenant.name?.charAt(0)?.toUpperCase() ?? "T"}
                     </div>
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-[130px]">
                       <div className="flex items-center gap-2">
                         <p className="font-semibold text-gray-900 truncate">{tenant.name}</p>
                         <Badge
                           variant="secondary"
                           className="text-xs shrink-0"
-                          style={tenant.loginToken ? { background: `${ACCENT}20`, color: BRAND } : {}}
+                          style={tenant.status==="active" ? { background: `${ACCENT}20`, color: BRAND } : {}}
                         >
-                          {tenant.loginToken ? "Active" : "Pending"}
+                          {tenant.status==="active" ? "Active" : "Pending"}
                         </Badge>
                       </div>
                       <p className="text-xs text-gray-500 truncate">{tenant.email}</p>
@@ -157,6 +162,7 @@ export default function TenantInviteDialog({ open, onOpenChange, listings = [] }
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <Button size="sm" variant="outline" disabled={resend.isPending} onClick={()=>{if(confirm("Resend invitation to "+tenant.email+"?"))resend.mutate({id:tenant.id})}}>Resend</Button>
                       <Button
                         size="sm"
                         variant="outline"
@@ -204,7 +210,7 @@ export default function TenantInviteDialog({ open, onOpenChange, listings = [] }
                 <Sparkles className="h-4 w-4" /> How it works
               </p>
               <p className="text-xs text-gray-600 mt-1">
-                Enter your tenant's details below. They'll receive a magic-link to their own portal where they can pay rent via ACH (free for them — waived by your Pro subscription), view their lease, and submit maintenance requests.
+                We’ll email an invitation. Tenants sign in with a six-digit code. For rent payments on occupied properties, use a private link from the dashboard.
               </p>
             </div>
 
@@ -323,7 +329,7 @@ export default function TenantInviteDialog({ open, onOpenChange, listings = [] }
                 disabled={inviteMutation.isPending}
               >
                 <Mail className="h-4 w-4" />
-                {inviteMutation.isPending ? "Sending Invite..." : "Send Magic-Link Invite"}
+                {inviteMutation.isPending ? "Sending Invite..." : "Send invitation"}
               </Button>
             </div>
           </form>

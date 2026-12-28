@@ -173,7 +173,7 @@ export default function Pricing() {
     onSuccess: (data) => {
       if (data.url) {
         toast.info("Redirecting to secure checkout...");
-        window.open(data.url, "_blank");
+        window.location.assign(data.url);
       }
     },
     onError: (err) => {

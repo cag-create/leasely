@@ -65,17 +65,14 @@ export function registerAuthRoutes(app: Express) {
 
       const openId = nanoid(21); // stable unique ID
       const passwordHash = createPasswordHash(password);
-      // Auto-grant admin role if this is the owner's email
-      const isOwner = process.env.OWNER_EMAIL &&
-        normalizedEmail === process.env.OWNER_EMAIL.toLowerCase().trim();
-
+      // Verification must precede owner promotion.
       await db.upsertUser({
         openId,
         email: normalizedEmail,
         name: name ? String(name).trim() : normalizedEmail.split("@")[0],
         passwordHash,
         loginMethod: "email",
-        role: isOwner ? "admin" : "user",
+        role: "user",
         lastSignedIn: new Date(),
       });
 
@@ -140,7 +137,7 @@ export function registerAuthRoutes(app: Express) {
       // or the role was downgraded somewhere along the way.
       const isOwner = process.env.OWNER_EMAIL &&
         normalizedEmail === process.env.OWNER_EMAIL.toLowerCase().trim();
-      const shouldPromote = isOwner && user.role !== "admin";
+      const shouldPromote = user.emailVerified && isOwner && user.role !== "admin";
       const willBeAdmin = user.role === "admin" || shouldPromote;
 
       await db.upsertUser({

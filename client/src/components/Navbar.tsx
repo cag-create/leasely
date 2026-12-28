@@ -231,6 +231,7 @@ export default function Navbar() {
             <div className="hidden md:flex items-center gap-2">
               {!isAuthenticated ? (
                 <>
+                  <Link href="/tenant/login" className="text-sm font-semibold text-indigo-700">Tenant portal</Link>
                   <a href={getLoginUrl()}>
                     <Button variant="ghost" size="sm" className="text-sm font-medium text-muted-foreground hover:text-foreground">
                       Sign In
@@ -420,6 +421,7 @@ export default function Navbar() {
             <div className="mt-4 pt-4 border-t border-border">
               {!isAuthenticated ? (
                 <div className="space-y-2">
+                  <Link className="block text-center py-2 font-semibold text-indigo-700" href="/tenant/login">Tenant portal</Link>
                   <a href={getLoginUrl()} className="block">
                     <Button className="w-full bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold gap-2">
                       <Sparkles className="h-4 w-4" /> Get Started Free

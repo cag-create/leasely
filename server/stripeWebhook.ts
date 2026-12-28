@@ -12,7 +12,7 @@ import {
   createNotification,
 } from "./db";
 import { sendEmail } from "./_core/email";
-import { affiliates, affiliateReferrals, leaseAgreements } from "../drizzle/schema";
+import { paymentRecords, userSubscriptions, affiliates, affiliateReferrals, leaseAgreements } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
 function getStripe(): Stripe | null {
@@ -75,8 +75,24 @@ export function registerStripeWebhook(app: Express) {
 
       try {
         switch (event.type) {
+          case "checkout.session.async_payment_failed":
+          case "checkout.session.async_payment_succeeded":
           case "checkout.session.completed": {
             const session = event.data.object as Stripe.Checkout.Session;
+            if(session.metadata?.leaselyPaymentId){
+              const status=rentResult(session.payment_status,event.type);
+              if(status){
+                const db=await getDb();
+                if(!db)throw new Error("Database unavailable");
+                const payment=paymentRecords;
+                await db.update(payment).set({status,paidAt:status==="paid"?new Date(event.created*1000):null,
+                  stripePaymentIntentId:typeof session.payment_intent==="string"?session.payment_intent:session.payment_intent?.id})
+                  .where(and(eq(payment.id,Number(session.metadata.leaselyPaymentId)),eq(payment.status,"pending"),
+                    eq(payment.stripeCheckoutSessionId,session.id),eq(payment.amountCents,session.amount_total??-1)));
+              }
+              break;
+            }
+            if(session.payment_status!=="paid")break;
             const leaseId = session.metadata?.leaselyLeaseId;
             const autopaySetup = session.metadata?.leaselyAutopaySetup === "true";
             const leaseKind = session.metadata?.leaselyLeasePaymentKind;
@@ -87,6 +103,12 @@ export function registerStripeWebhook(app: Express) {
               // Legacy one-time deposit/rent flow (pre-subscription model).
               await handleLeasePaymentCompleted(parseInt(leaseId), leaseKind);
             } else {
+              if(session.mode!=="subscription" || !session.subscription)break;
+              const price=process.env.STRIPE_PRO_PRICE_ID;
+              if(price){
+                const items=await stripe.checkout.sessions.listLineItems(session.id,{limit:2});
+                if(items.data.length!==1||items.data[0].price?.id!==price)break;
+              }else if(session.metadata?.product!=="keycove_pro")break;
               await handleCheckoutCompleted(session);
             }
             break;
@@ -125,6 +147,11 @@ export function registerStripeWebhook(app: Express) {
   );
 }
 
+export function rentResult(status:string,event:string){
+  if(event==="checkout.session.async_payment_failed")return "failed" as const;
+  return status==="paid"?"paid" as const:null;
+}
+
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
   let userId = session.metadata?.user_id
     ? parseInt(session.metadata.user_id)
@@ -159,6 +186,8 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     ? session.subscription
     : session.subscription?.id ?? undefined;
 
+  const existing=await (await import("./db")).getUserSubscription(userId);
+  if(existing?.stripeSubscriptionId===stripeSubscriptionId && stripeSubscriptionId)return;
   // Auto-provision Pro tier immediately
   await upsertUserSubscription({
     userId,
@@ -371,14 +400,12 @@ async function handleLeasePaymentCompleted(leaseId: number, kind: "rent" | "depo
 }
 
 async function handleSubscriptionChange(subscription: Stripe.Subscription) {
-  const userId = subscription.metadata?.user_id
-    ? parseInt(subscription.metadata.user_id)
-    : null;
-
-  if (!userId) {
-    console.warn("[Webhook] subscription change: no user_id in metadata, skipping");
-    return;
-  }
+  const db=await getDb();
+  if(!db)throw new Error("Database unavailable");
+  const [linked]=await db.select({userId:userSubscriptions.userId}).from(userSubscriptions)
+    .where(eq(userSubscriptions.stripeSubscriptionId,subscription.id)).limit(1);
+  if(!linked)return;
+  const userId=linked.userId;
 
   const isActive = subscription.status === "active" || subscription.status === "trialing";
   const tier = isActive ? "paid" : "free";
@@ -496,9 +523,8 @@ async function handleLeaseAutopayActivated(leaseId: number, session: Stripe.Chec
  * find the existing row and update it idempotently.
  */
 async function handleInvoicePaid(invoice: Stripe.Invoice) {
-  const subscriptionId = typeof (invoice as any).subscription === "string"
-    ? (invoice as any).subscription
-    : (invoice as any).subscription?.id ?? null;
+  const parentSub=invoice.parent?.subscription_details?.subscription ?? (invoice as any).subscription;
+  const subscriptionId = typeof parentSub==="string"?parentSub:parentSub?.id;
   if (!subscriptionId) return; // not a subscription invoice
 
   const lease = await findLeaseBySubscriptionId(subscriptionId);
@@ -567,9 +593,8 @@ async function handleInvoicePaid(invoice: Stripe.Invoice) {
  * row as `late` (or create one if missing) so the arrears view surfaces it.
  */
 async function handleInvoicePaymentFailed(invoice: Stripe.Invoice) {
-  const subscriptionId = typeof (invoice as any).subscription === "string"
-    ? (invoice as any).subscription
-    : (invoice as any).subscription?.id ?? null;
+  const parentSub=invoice.parent?.subscription_details?.subscription ?? (invoice as any).subscription;
+  const subscriptionId = typeof parentSub==="string"?parentSub:parentSub?.id;
   if (!subscriptionId) return;
 
   const lease = await findLeaseBySubscriptionId(subscriptionId);

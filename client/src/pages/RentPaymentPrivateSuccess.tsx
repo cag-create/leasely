@@ -10,16 +10,15 @@ export default function RentPaymentPrivateSuccess() {
           <CheckCircle2 className="h-10 w-10" style={{ color: ACCENT }} />
         </div>
 
-        <h1 className="text-2xl font-black text-gray-900 mb-2">Payment Successful!</h1>
+        <h1 className="text-2xl font-black text-gray-900 mb-2">Rent payment status</h1>
         <p className="text-gray-500 mb-6 leading-relaxed">
-          Your rent payment has been processed. A receipt has been sent to your email address.
-          Funds will be transferred directly to your landlord's bank.
+          Check your payment confirmation before paying again. Bank transfers may still be processing.
         </p>
 
         <div className="bg-gray-50 rounded-2xl p-4 text-left">
           <div className="flex items-center gap-2 text-sm text-gray-600">
             <Receipt className="h-4 w-4 text-gray-400" />
-            <span>Check your email for your payment receipt and confirmation details.</span>
+            <span>Contact your landlord if you need help confirming your payment.</span>
           </div>
         </div>
 

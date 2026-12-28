@@ -1038,7 +1038,7 @@ export async function getTenantById(id: number): Promise<TenantPortalAccount | u
   const db = await getDb();
   if (!db) return undefined;
   const result = await db.select().from(tenantPortalAccounts)
-    .where(eq(tenantPortalAccounts.id, id))
+    .where(and(eq(tenantPortalAccounts.id, id), eq(tenantPortalAccounts.status,"active")))
     .limit(1);
   return result[0];
 }
@@ -1047,7 +1047,7 @@ export async function getTenantsByLandlord(landlordUserId: number): Promise<Tena
   const db = await getDb();
   if (!db) return [];
   return db.select().from(tenantPortalAccounts)
-    .where(eq(tenantPortalAccounts.landlordUserId, landlordUserId))
+    .where(and(eq(tenantPortalAccounts.landlordUserId, landlordUserId), eq(tenantPortalAccounts.status,"active")))
     .orderBy(desc(tenantPortalAccounts.createdAt));
 }
 
@@ -1063,7 +1063,7 @@ export async function updateTenantToken(id: number, token: string | null, expire
   if (!db) return;
   await db.update(tenantPortalAccounts)
     .set({ accessToken: token ?? undefined, tokenExpiresAt: expiresAt ?? undefined })
-    .where(eq(tenantPortalAccounts.id, id));
+    .where(and(eq(tenantPortalAccounts.id, id), eq(tenantPortalAccounts.status,"active")));
 }
 
 // ─── Support Ticket Helpers ───────────────────────────────────────────────────
@@ -2132,4 +2132,36 @@ export async function markAllNotificationsRead(userId: number): Promise<void> {
   await db.update(notifications)
     .set({ readAt: new Date() } as any)
     .where(and(eq(notifications.userId, userId), sql`${notifications.readAt} IS NULL`));
+}
+
+export async function consumePortalCode(id:number,digest:string){
+  const db=await getDb();
+  if(!db)return false;
+  const [result]=await db.update(tenantPortalAccounts).set({accessToken:null,tokenExpiresAt:null})
+    .where(and(eq(tenantPortalAccounts.id,id),eq(tenantPortalAccounts.status,"active"),
+      eq(tenantPortalAccounts.accessToken,digest),gte(tenantPortalAccounts.tokenExpiresAt,new Date())));
+  return result.affectedRows===1;
+}
+export async function revokePortal(id:number,owner:number){
+  const db=await getDb();
+  if(!db)throw new Error("Database unavailable");
+  await db.update(tenantPortalAccounts).set({status:"inactive",accessToken:null,tokenExpiresAt:null})
+    .where(and(eq(tenantPortalAccounts.id,id),eq(tenantPortalAccounts.landlordUserId,owner)));
+}
+export async function portalPayments(owner:number,listingId:number|null,email:string,crmId?:number){
+  const db=await getDb();
+  if(!db)throw new Error("Database unavailable");
+  if(!listingId&&!crmId)return [];
+  const p=paymentRecords;
+  return db.select({id:p.id,amountCents:p.amountCents,status:p.status,paidAt:p.paidAt,description:p.description,createdAt:p.createdAt})
+    .from(p).where(and(eq(p.landlordUserId,owner),or(listingId?eq(p.listingId,listingId):undefined,crmId?eq(p.crmTenantId,crmId):undefined),eq(p.tenantEmail,email)))
+    .orderBy(desc(p.createdAt));
+}
+
+export async function findPortalRental(owner:number,email:string){
+  const db=await getDb();
+  if(!db)throw new Error("Database unavailable");
+  const t=crmTenants;
+  const matches=await db.select({id:t.id}).from(t).where(and(eq(t.userId,owner),eq(t.email,email),eq(t.status,"active"))).limit(2);
+  return matches.length===1?matches[0].id:undefined;
 }

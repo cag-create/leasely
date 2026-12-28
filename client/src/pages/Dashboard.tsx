@@ -1,3 +1,4 @@
+import { RentalDesk } from "@/components/RentalDesk";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { Input } from "@/components/ui/input";
@@ -187,7 +188,6 @@ function LockedFeatureCard({ icon: Icon, title, desc }: { icon: any; title: stri
 
 export default function Dashboard() {
   const { user, isAuthenticated } = useAuth();
-  const [upgradePending, setUpgradePending] = useState(false);
   const utils = trpc.useUtils();
 
   const { data: me } = trpc.auth.me.useQuery(undefined, { enabled: isAuthenticated });
@@ -254,15 +254,6 @@ export default function Dashboard() {
     },
   });
 
-  const upgradeMutation = trpc.marketplace.upgradeToPaid.useMutation({
-    onSuccess: () => {
-      toast.success("🎉 Welcome to Pro! Your account has been upgraded.");
-      utils.marketplace.getUserTier.invalidate();
-      setUpgradePending(false);
-    },
-    onError: () => toast.error("Upgrade failed. Please try again."),
-  });
-
   // Tenant invite dialog
   const [tenantInviteOpen, setTenantInviteOpen] = useState(false);
 
@@ -295,21 +286,9 @@ export default function Dashboard() {
     }
   }, [refetchStripeStatus]);
 
-  const stripeConnectMutation = trpc.marketplace.createStripeConnectLink.useMutation({
-    onSuccess: (data) => {
-      window.location.href = data.url;
-    },
-    onError: (err) => toast.error(err.message),
-  });
-
   // Payment history
   const { data: paymentHistory = [] } = trpc.marketplace.getPaymentHistory.useQuery(undefined, {
     enabled: isAuthenticated && (tierData?.tier === "paid"),
-  });
-  // Lease count drives the first-success checklist below
-  const { data: leasesForChecklist = [], isFetched: leasesForChecklistFetched } = trpc.leases.list.useQuery(undefined, {
-    enabled: isAuthenticated,
-    retry: false,
   });
   // Available balance for instant payout
   const { data: balanceData, refetch: refetchBalance } = trpc.marketplace.getAvailableBalance.useQuery(undefined, {
@@ -398,7 +377,7 @@ export default function Dashboard() {
                   <p className="text-gray-500 mt-1 text-sm">
                     {activeListings.length > 0
                       ? `${activeListings.length} active listing${activeListings.length === 1 ? "" : "s"} · ${totalViews} views this period`
-                      : "Ready to list your first property?"
+                      : "Manage occupied units privately or list a vacancy."
                     }
                   </p>
                 </>
@@ -444,87 +423,19 @@ export default function Dashboard() {
             </div>
             <Button
               onClick={() => {
-                setUpgradePending(true);
-                upgradeMutation.mutate();
+                window.location.assign("/pricing");
               }}
-              disabled={upgradeMutation.isPending}
+
               className="shrink-0 font-bold px-6"
               style={{ background: ACCENT, color: "#3A2410" }}
             >
-              {upgradeMutation.isPending ? "Upgrading..." : "Upgrade to Pro — $25/mo"}
+              {"Upgrade to Pro — $25/mo"}
               <ArrowRight className="h-4 w-4 ml-2" />
             </Button>
           </div>
         )}
 
-        {/* First-success checklist — collapses once all steps are complete.
-            Only shown to Pro users (free tier sees the upgrade banner above).
-            Gated on `isFetched` (not `isLoading`) — isLoading is false for
-            disabled queries, which would let the checklist render with empty
-            defaults before auth/tier resolves and cause a "Connect Stripe" flash. */}
-        {isPaid && listingsFetched && !stripeStatusFetching && leasesForChecklistFetched && (() => {
-          const hasListing = myListings.length > 0;
-          const hasStripe = stripeStatus?.status === "active";
-          const hasLease = (leasesForChecklist as any[]).length > 0;
-          const completed = [hasListing, hasStripe, hasLease].filter(Boolean).length;
-          if (completed === 3) return null;
-          const pct = Math.round((completed / 3) * 100);
-          const steps = [
-            { done: hasListing, label: "Add your first property", desc: "List a unit you own — takes 2 minutes.", href: "/list-property", cta: "Add listing" },
-            { done: hasStripe, label: "Connect Stripe", desc: "Get paid directly. 0% ACH for tenants.", href: "#stripe-connect", cta: "Connect Stripe" },
-            { done: hasLease, label: "Send your first lease", desc: "Create and send a lease — your tenant signs + autopays.", href: "/leases", cta: "Create lease" },
-          ];
-          return (
-            <div className="rounded-3xl border border-amber-200 bg-amber-50 p-6 mb-8">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="font-black text-gray-900 flex items-center gap-2">
-                    <Sparkles className="h-5 w-5" style={{ color: ACCENT }} /> Get to your first paid tenant
-                  </h3>
-                  <p className="text-xs text-gray-500 mt-0.5">{completed} of 3 complete · finish setup to start collecting rent.</p>
-                </div>
-                <span className="text-2xl font-black" style={{ color: ACCENT }}>{pct}%</span>
-              </div>
-              <div className="h-2 bg-white rounded-full overflow-hidden mb-4">
-                <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: ACCENT }} />
-              </div>
-              <div className="space-y-2">
-                {steps.map((s) => (
-                  <div key={s.label} className={`flex items-center gap-3 rounded-xl p-3 ${s.done ? "bg-white/60 opacity-60" : "bg-white"}`}>
-                    <div className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 ${s.done ? "bg-emerald-500" : "border-2 border-gray-200"}`}>
-                      {s.done && <CheckCircle2 className="h-4 w-4 text-white" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`font-semibold text-sm ${s.done ? "line-through text-gray-400" : "text-gray-900"}`}>{s.label}</p>
-                      {!s.done && <p className="text-xs text-gray-500">{s.desc}</p>}
-                    </div>
-                    {!s.done && (
-                      s.href.startsWith("#")
-                        ? (
-                          <Button
-                            size="sm"
-                            className="font-bold text-xs h-8"
-                            style={{ background: ACCENT, color: "#3A2410" }}
-                            onClick={() => stripeConnectMutation.mutate()}
-                            disabled={stripeConnectMutation.isPending}
-                          >
-                            {s.cta}
-                          </Button>
-                        )
-                        : (
-                          <Link href={s.href}>
-                            <Button size="sm" className="font-bold text-xs h-8" style={{ background: ACCENT, color: "#3A2410" }}>
-                              {s.cta}
-                            </Button>
-                          </Link>
-                        )
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })()}
+        {isPaid && <RentalDesk userId={user!.id} ready={stripeStatus?.status==="active"} checking={stripeStatusFetching} invite={()=>setTenantInviteOpen(true)}/>}
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -715,7 +626,7 @@ export default function Dashboard() {
                     </p>
                     <Button
                       size="sm"
-                      onClick={() => upgradeMutation.mutate()}
+                      onClick={() => window.location.assign("/pricing")}
                       style={{ background: ACCENT, color: "#3A2410" }}
                       className="font-bold"
                     >
@@ -731,7 +642,7 @@ export default function Dashboard() {
           <div className="space-y-6">
 
             {/* Pro: Onboarding checklist */}
-            {isPaid && <ProOnboardingChecklist />}
+            {isPaid && <Link href="/portal-setup" className="block font-semibold text-indigo-700">Customize your tenant portal →</Link>}
 
             {/* Pro: Portal Branding */}
             {isPaid && (
@@ -816,8 +727,8 @@ export default function Dashboard() {
                     ))}
                   </ul>
                   {canSellProHere() && (<>
-                  <Button className="w-full font-bold" style={{ background: ACCENT, color: "#3A2410" }} onClick={() => upgradeMutation.mutate()} disabled={upgradeMutation.isPending}>
-                    {upgradeMutation.isPending ? "Upgrading..." : "Upgrade to Pro"}
+                  <Button className="w-full font-bold" style={{ background: ACCENT, color: "#3A2410" }} onClick={() => window.location.assign("/pricing")} >
+                    {"Upgrade to Pro"}
                   </Button>
                   <p className="text-xs text-gray-400 text-center mt-2">$25/month · Cancel anytime</p>
                   </>)}
@@ -1130,92 +1041,5 @@ export default function Dashboard() {
         </div>
       )}
     </DashboardLayout>
-  );
-}
-
-// ─── Pro Onboarding Checklist ────────────────────────────────────────────────
-
-function ProOnboardingChecklist() {
-  const { user } = useAuth();
-  const { data: myListings = [], isFetched: listingsFetched } = trpc.marketplace.getMyListings.useQuery();
-  const { data: proCode } = trpc.proCode.getMine.useQuery();
-  // Use the live Stripe-Connect status (same source as the inline checklist) so
-  // this sidebar agrees with reality. Reading `stripeConnectStatus` off the DB
-  // subscription record returns stale data because that column only gets
-  // updated when `getStripeConnectStatus` runs and confirms with Stripe.
-  // Gate on `!isFetching` (not `isFetched`) — isFetched flips true the moment
-  // React Query has *any* cached data, even stale "pending" from before Stripe
-  // finished onboarding. That causes a flash of "Connect Stripe ✗" before the
-  // live refetch confirms "active". Waiting for isFetching=false makes sure
-  // the displayed status is from the current live retrieve.
-  const { data: stripeStatus, isFetching: stripeStatusFetching } = trpc.marketplace.getStripeConnectStatus.useQuery(undefined, {
-    refetchOnMount: "always",
-  });
-
-  const portalSubdomain = (user as any)?.portalSubdomain;
-  const customDomain = (user as any)?.customDomain;
-  const hasListings = myListings.length > 0;
-  const hasConnect = stripeStatus?.status === "active";
-  // Branded portal counts as done if user has EITHER a keycove.net subdomain
-  // OR a custom domain (the "I have my own URL" path), since both flows
-  // satisfy "set up your branded portal".
-  const hasBrandedPortal = !!(portalSubdomain || customDomain);
-  void proCode; // CBP claim now lives inside the PortalSetup flow; no separate checklist row.
-
-  const steps = [
-    { label: "Activate Pro", done: true, href: undefined },
-    { label: "Set up your branded portal", done: hasBrandedPortal, href: "/portal-setup" },
-    { label: "Add your first listing", done: hasListings, href: "/list-property" },
-    { label: "Connect Stripe for rent payouts", done: hasConnect, href: "/dashboard" },
-  ];
-
-  const completedCount = steps.filter(s => s.done).length;
-  const allDone = completedCount === steps.length;
-
-  // Don't render until queries settle — prevents a flash of "Connect Stripe"
-  // when the user actually has Stripe connected but data is still undefined
-  // OR briefly stale from cache. Wait for the active refetch to complete so
-  // we're rendering the live status, not the cached one.
-  if (!listingsFetched || stripeStatusFetching) return null;
-  if (allDone) return null;
-
-  return (
-    <div className="bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-100 rounded-2xl p-5">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-indigo-500" />
-          <span className="font-bold text-gray-900 text-sm">Pro Setup Checklist</span>
-        </div>
-        <span className="text-xs font-semibold text-indigo-600 bg-indigo-100 rounded-full px-2.5 py-0.5">
-          {completedCount}/{steps.length}
-        </span>
-      </div>
-      {/* Progress bar */}
-      <div className="h-1.5 bg-indigo-100 rounded-full mb-4 overflow-hidden">
-        <div
-          className="h-full bg-indigo-500 rounded-full transition-all duration-500"
-          style={{ width: `${(completedCount / steps.length) * 100}%` }}
-        />
-      </div>
-      <div className="space-y-2">
-        {steps.map((s, i) => (
-          <div key={i} className="flex items-center gap-2.5">
-            <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${s.done ? "bg-[#4F46E5]/20" : "bg-white border border-gray-200"}`}>
-              {s.done
-                ? <CheckCircle2 className="h-3.5 w-3.5 text-[#4F46E5]" />
-                : <span className="w-1.5 h-1.5 rounded-full bg-gray-300 block" />
-              }
-            </div>
-            {s.href && !s.done ? (
-              <a href={s.href} className="text-sm text-indigo-600 hover:text-indigo-800 font-medium hover:underline underline-offset-2 transition-colors">
-                {s.label}
-              </a>
-            ) : (
-              <span className={`text-sm ${s.done ? "text-gray-400 line-through" : "text-gray-700 font-medium"}`}>{s.label}</span>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }

@@ -196,12 +196,8 @@ describe("marketplace.saveListing", () => {
   });
 });
 
-describe("marketplace.upgradeToPaid", () => {
-  it("upgrades user to paid tier", async () => {
-    const caller = appRouter.createCaller(createCtx(mockUser));
-    const result = await caller.marketplace.upgradeToPaid();
-    expect(result.success).toBe(true);
-  });
+it("does not expose a simulated Pro upgrade", () => {
+  expect(appRouter._def.procedures).not.toHaveProperty("marketplace.upgradeToPaid");
 });
 
 describe("marketplace.submitInquiry", () => {

@@ -27,7 +27,7 @@ export function ProGate({ children, featureName = "this feature" }: ProGateProps
     onSuccess: (data) => {
       if (data.url) {
         toast.info("Redirecting to secure checkout...");
-        window.open(data.url, "_blank");
+        window.location.assign(data.url);
       }
     },
     onError: (err) => {
@@ -58,7 +58,7 @@ export function ProGate({ children, featureName = "this feature" }: ProGateProps
           </div>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Button asChild size="lg">
-              <a href="/api/oauth/login">Sign In / Create Account</a>
+              <a href="/login?next=/pricing">Sign In / Create Account</a>
             </Button>
             <Button variant="outline" size="lg" asChild>
               <Link href="/">Back to Home</Link>

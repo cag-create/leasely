@@ -12,7 +12,7 @@ const BRAND = "#1B2B5E";
 const ACCENT = "#4F46E5";
 
 export default function TenantLogin() {
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => new URLSearchParams(location.search).get("email") ?? "");
   const [sent, setSent] = useState(false);
   const [token, setToken] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -20,7 +20,7 @@ export default function TenantLogin() {
   const sendLoginMutation = trpc.tenant.sendLoginLink.useMutation({
     onSuccess: () => {
       setSent(true);
-      toast.success("Check your email for a secure login link!");
+      toast.success("Check your inbox for a six-digit code.");
     },
     onError: (err) => {
       toast.error(err.message || "No tenant account found with that email.");
@@ -51,7 +51,7 @@ export default function TenantLogin() {
     e.preventDefault();
     if (!token.trim()) return;
     setVerifying(true);
-    verifyTokenMutation.mutate({ token: token.trim() });
+    verifyTokenMutation.mutate({ email: email.trim().toLowerCase(), token: token.trim() });
   };
 
   return (
@@ -113,7 +113,7 @@ export default function TenantLogin() {
             <>
               <div className="mb-8">
                 <h2 className="text-3xl font-black text-gray-900 mb-2">Tenant Sign In</h2>
-                <p className="text-gray-500">Enter your email and we'll send you a secure, one-click login link — no password needed.</p>
+                <p className="text-gray-500">Enter the email your landlord invited. We’ll send you a six-digit sign-in code.</p>
               </div>
 
               <form onSubmit={handleSend} className="space-y-5">
@@ -141,7 +141,7 @@ export default function TenantLogin() {
                   {sendLoginMutation.isPending ? (
                     <><Loader2 className="h-4 w-4 animate-spin" /> Sending...</>
                   ) : (
-                    <>Send Login Link <ArrowRight className="h-4 w-4" /></>
+                    <>Email my code <ArrowRight className="h-4 w-4" /></>
                   )}
                 </Button>
               </form>
@@ -159,7 +159,7 @@ export default function TenantLogin() {
                   <Mail className="h-8 w-8" style={{ color: ACCENT }} />
                 </div>
                 <h2 className="text-3xl font-black text-gray-900 mb-2">Check your email</h2>
-                <p className="text-gray-500">We sent a 6-digit code to <strong>{email}</strong>. Enter it below to sign in.</p>
+                <p className="text-gray-500">If <strong>{email}</strong> has portal access, your code will arrive shortly. It expires in 15 minutes.</p>
               </div>
 
               <form onSubmit={handleVerify} className="space-y-5">
@@ -167,7 +167,7 @@ export default function TenantLogin() {
                   <Label className="text-sm font-semibold text-gray-700 mb-1.5 block">Login Code</Label>
                   <Input
                     type="text"
-                    value={token}
+                    autoComplete="one-time-code" inputMode="numeric" value={token}
                     onChange={e => setToken(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     placeholder="123456"
                     className="h-14 text-center text-2xl font-mono tracking-widest"

@@ -129,7 +129,8 @@ export async function runAutomationSweep(): Promise<{ checks: SweepCheck[]; ok: 
     // ── Notifications ────────────────────────────────────────────────────
     run("Notifications", "email (Brevo) configured", async () => {
       if (!process.env.BREVO_API_KEY) throw new Error("BREVO_API_KEY unset — all emails no-op");
-      return "brevo key present";
+      if(!await (await import("../operations")).checkMailer()) throw new Error("Brevo sender unavailable. Check sender verification and authorized IPs.");
+      return "Brevo sender active";
     }),
   ]);
 
