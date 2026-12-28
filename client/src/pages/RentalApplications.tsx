@@ -1560,6 +1560,8 @@ function FullApplicationReview({ app }: { app: any }) {
       </ReviewSection>
 
       <ReviewSection title={isColiving ? "Co-Living Details" : "Move-In"} icon={<DollarSign className="h-3.5 w-3.5" />}>
+        <ReviewField label="Desired lease length" value={app.leaseLength}/>
+        {app.applicationTerms&&<p className="whitespace-pre-line break-words text-sm">{app.applicationTerms}</p>}
         <ReviewField label="Move-in Date" value={app.moveInDate} />
         {isColiving && <ReviewField label="Room Preference" value={app.roomPreference} />}
         {isColiving && <ReviewField label="Lifestyle Notes" value={app.lifestyleNotes} span={3} />}
@@ -1636,8 +1638,11 @@ function SendApplicationTab({ listings }: { listings: any[] }) {
   const isColiving = selectedListing?.listingType === "co_living" || formType === "coliving_member";
 
   // Generate shareable application URL
-  const appUrl = selectedListingId
-    ? `${window.location.origin}/apply/${selectedListingId}?type=${formType}&state=${selectedState}`
+  const access=trpc.applications.access.useQuery(selectedListingId??0,{enabled:!!selectedListingId,retry:false});
+  const utils=trpc.useUtils();
+  const terms=trpc.applications.terms.useMutation({onSuccess:()=>{void utils.marketplace.getMyListings.invalidate();toast.success("Rental terms saved")},onError:e=>toast.error(e.message)});
+  const appUrl = selectedListingId&&access.data
+    ? `${window.location.origin}/apply/${selectedListingId}?type=${formType}&state=${selectedState}${access.data.key?"&key="+access.data.key:""}`
     : null;
 
   const copyLink = () => {
@@ -1737,7 +1742,13 @@ function SendApplicationTab({ listings }: { listings: any[] }) {
         {/* Shareable link */}
         <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
           <h3 className="font-semibold text-foreground">Shareable Application Link</h3>
-          {selectedListingId && <form className="space-y-2" onSubmit={e=>{e.preventDefault();invite.mutate({listingId:selectedListingId,email:recipient,formType})}}>
+          {selectedListing&&<form key={selectedListing.id} className="space-y-3" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);terms.mutate({id:selectedListing.id,screeningTerms:String(data.get("screening")),holdingTerms:String(data.get("holding"))})}}>
+ <p>Monthly rent ${selectedListing.monthlyRent} · Security deposit {selectedListing.securityDeposit==null?"unspecified":"$"+selectedListing.securityDeposit}</p>
+ <label className="block">Screening fee, timing and refund terms<textarea className="border rounded-lg p-2 w-full" name="screening" maxLength={1200} defaultValue={selectedListing.screeningTerms??""} placeholder="No fee collected on this form. Disclose later fees separately."/></label>
+ <label className="block">Holding deposit terms<textarea className="border rounded-lg p-2 w-full" name="holding" maxLength={1200} defaultValue={selectedListing.holdingTerms??""} placeholder="No payment collected here. Applying does not reserve the property."/></label>
+ <Button variant="outline" disabled={terms.isPending}>Save application terms</Button>
+ </form>}
+          {selectedListingId && appUrl && <form className="space-y-2" onSubmit={e=>{e.preventDefault();invite.mutate({listingId:selectedListingId,email:recipient,formType})}}>
             <Input required type="email" aria-label="Applicant email" placeholder="Applicant email" value={recipient} onChange={e=>setRecipient(e.target.value)}/>
             <Button disabled={invite.isPending}>Email application</Button>
           </form>}

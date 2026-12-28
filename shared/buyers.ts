@@ -43,3 +43,5 @@ export function offerSnapshot(o: {
     statement: agreementText,
   });
 }
+export const signStatement =
+  "I have reviewed this contract and agree to its terms. I consent to electronic records and intend my typed name to be my electronic signature on this contract.";

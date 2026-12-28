@@ -80,6 +80,7 @@ export type InsertUserSubscription = typeof userSubscriptions.$inferInsert;
  * Marketplace property listings
  */
 export const marketplaceListings = mysqlTable("marketplace_listings", {
+  screeningTerms:text("screeningTerms"),holdingTerms:text("holdingTerms"),
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),
 
@@ -879,6 +880,7 @@ export type IstaySave = typeof istaySaves.$inferSelect;
  * Rental Applications — state-specific, supports standard and co-living (members) types
  */
 export const rentalApplications = mysqlTable("rental_applications", {
+  leaseLength:varchar("leaseLength",{length:80}),applicationTerms:text("applicationTerms"),alertAt:timestamp("alertAt"),alertDue:timestamp("alertDue"),alertAttempts:int("alertAttempts").notNull().default(0),
   id: int("id").autoincrement().primaryKey(),
   listingId: int("listingId").notNull(),
   landlordUserId: int("landlordUserId").notNull(),
@@ -1748,6 +1750,7 @@ export const buyerOffers=mysqlTable("buyer_offers",{
  kind:varchar("kind",{length:32}).notNull(),terms:text("terms").notNull(),visibility:varchar("visibility",{length:12}).notNull().default("link"),created:timestamp("created").notNull().defaultNow()
 });
 export const buyerRequests=mysqlTable("buyer_requests",{
+ approvedAt:timestamp("approvedAt"),approvedBy:int("approvedBy"),alertAt:timestamp("alertAt"),aiReview:text("aiReview"),nextWork:timestamp("nextWork"),attempts:int("attempts").notNull().default(0),
  acceptedTerms:text("acceptedTerms"),acceptedAt:timestamp("acceptedAt"),
  id:int("id").autoincrement().primaryKey(),offer:varchar("offer",{length:40}).notNull(),name:varchar("name",{length:160}).notNull(),email:varchar("email",{length:320}).notNull(),
  address:varchar("address",{length:300}).notNull(),phone:varchar("phone",{length:40}).notNull(),
@@ -1757,6 +1760,7 @@ export const buyerRequests=mysqlTable("buyer_requests",{
 
 // Separate from executable leases. Only an explicit share grants recipient access.
 export const dealFiles=mysqlTable("deal_files",{
+ requestId:int("requestId"),otpHash:varchar("otpHash",{length:64}),otpUntil:timestamp("otpUntil"),failures:int("failures").notNull().default(0),signedAt:timestamp("signedAt"),signature:text("signature"),signedContent:mediumtext("signedContent"),
  id:int("id").autoincrement().primaryKey(),
  owner:int("owner").notNull(),
  offer:varchar("offer",{length:40}),

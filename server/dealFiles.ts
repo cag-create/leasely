@@ -1,3 +1,6 @@
+import { signing } from "./buyerSigning";
+import { offerSnapshot } from "../shared/buyers";
+import { PDFDocument } from "pdf-lib";
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -22,6 +25,7 @@ const missing = () =>
     message: "File unavailable or link expired.",
   });
 const fields = {
+  signedAt: f.signedAt,
   id: f.id,
   label: f.label,
   lease: f.lease,
@@ -31,7 +35,14 @@ const fields = {
   expires: f.expires,
   created: f.created,
 };
-const privateFields = { recipient: null, accessDigest: null, expires: null };
+const privateFields = {
+  requestId: null,
+  otpHash: null,
+  otpUntil: null,
+  recipient: null,
+  accessDigest: null,
+  expires: null,
+};
 const active = (owner: number, email: string) =>
   and(
     eq(f.owner, owner),
@@ -77,6 +88,7 @@ export function checkPDF(content: string) {
     });
 }
 export const dealFiles = router({
+  ...signing,
   list: pro.query(async ({ ctx }) => {
     const db = await database();
     const files = await db
@@ -112,29 +124,48 @@ export const dealFiles = router({
       checkPDF(input.content);
       const t = input.target;
       let category = "Rental lease";
-      if (t.type === "purchase")
-        category = (await ownedOffer(owner, t.code)).kind + " contract";
-      else if ((await getLeaseById(t.id))?.landlordUserId !== owner)
+      if (t.type === "purchase") {
+        const offer = await ownedOffer(owner, t.code);
+        const [approved] = await (
+          await database()
+        )
+          .select({ id: r.id })
+          .from(r)
+          .where(and(eq(r.offer, t.code), eq(r.approvedBy, owner)))
+          .limit(1);
+        if (!approved)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Approve the buyer application first.",
+          });
+        const pdf = await PDFDocument.load(
+          Buffer.from(input.content, "base64")
+        ).catch(() => null);
+        if (!pdf?.getPageCount())
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Upload a readable, unencrypted contract.",
+          });
+        category = offer.kind + " contract";
+      } else if ((await getLeaseById(t.id))?.landlordUserId !== owner)
         throw missing();
-      await (await database())
-        .insert(f)
-        .values({
-          owner,
-          category,
-          label: input.label,
-          content: input.content,
-          ...(t.type === "lease" ? { lease: t.id } : { offer: t.code }),
-        });
+      await (await database()).insert(f).values({
+        owner,
+        category,
+        label: input.label,
+        content: input.content,
+        ...(t.type === "lease" ? { lease: t.id } : { offer: t.code }),
+      });
     }),
   download: pro.input(id).mutation(async ({ ctx, input }) => {
     const [row] = await (
       await database()
     )
-      .select({ content: f.content })
+      .select({ content: f.content, signedContent: f.signedContent })
       .from(f)
       .where(and(eq(f.owner, ctx.user.id), eq(f.id, input)));
     if (!row) throw missing();
-    return row;
+    return { content: row.signedContent ?? row.content };
   }),
   revoke: pro.input(id).mutation(async ({ ctx, input }) => {
     await (
@@ -142,7 +173,9 @@ export const dealFiles = router({
     )
       .update(f)
       .set(privateFields)
-      .where(and(eq(f.id, input), eq(f.owner, ctx.user.id)));
+      .where(
+        and(eq(f.id, input), eq(f.owner, ctx.user.id), isNull(f.signedAt))
+      );
   }),
   share: pro
     .input(z.object({ id, buyer: id.optional(), email: z.string().email() }))
@@ -165,10 +198,20 @@ export const dealFiles = router({
             message: "Listing type changed. Upload a matching contract.",
           });
         const [request] = await db
-          .select({ email: r.email })
+          .select()
           .from(r)
           .where(and(eq(r.id, input.buyer), eq(r.offer, file.offer)));
-        if (!request || request.email !== input.email) throw missing();
+        if (
+          !request?.approvedAt ||
+          request.approvedBy !== owner ||
+          request.email !== input.email ||
+          offer.visibility === "paused" ||
+          (offer.terms.trim() && request.acceptedTerms !== offerSnapshot(offer))
+        )
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "An approved buyer with matching terms is required.",
+          });
         href = base + "/buyer-document#" + token;
       } else if (file.lease && !input.buyer) {
         const lease = await getLeaseById(file.lease);
@@ -188,6 +231,7 @@ export const dealFiles = router({
         .update(f)
         .set({
           recipient: input.email,
+          requestId: input.buyer ?? null,
           accessDigest,
           expires: file.offer ? new Date(Date.now() + 7 * 86400000) : null,
         })
@@ -200,17 +244,17 @@ export const dealFiles = router({
       const sent = await sendEmail({
         to: input.email,
         subject: file.offer
-          ? "Keycove • Purchase contract for review"
+          ? "Keycove • Purchase contract for signature"
           : "Keycove • Lease available in your portal",
         html:
           "<p>" +
           (file.offer
-            ? "Your seller shared a purchase contract for review. This private link expires in seven days. Do not forward it."
+            ? "Your seller invited you to review and sign a purchase contract in your buyer portal. Verify your email with a one-time code. This private link expires in seven days. Do not forward it."
             : "A lease PDF is available in your tenant portal.") +
           "</p><a href='" +
           href +
           "'>" +
-          (file.offer ? "Review purchase document" : "Sign in to Keycove") +
+          (file.offer ? "Open buyer portal" : "Sign in to Keycove") +
           "</a><p>Opening the document does not sign it or authorize a payment.</p>",
       }).catch(() => false);
       if (!sent) {
@@ -237,6 +281,7 @@ export const dealFiles = router({
           and(
             eq(f.accessDigest, digest(input)),
             isNotNull(f.offer),
+            isNull(f.requestId),
             gt(f.expires, new Date())
           )
         );

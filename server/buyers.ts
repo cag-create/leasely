@@ -1,4 +1,5 @@
-import {knownPoint} from "./census";
+import { buyerWork } from "./buyerWork";
+import { knownPoint } from "./census";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { and, eq, desc, inArray } from "drizzle-orm";
@@ -6,7 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buyerOffers as o, buyerRequests as r } from "../drizzle/schema";
 import { offerSnapshot, buyerFields, offerFields } from "../shared/buyers";
-import { getDb, getUserById, getUserSubscription } from "./db";
+import { getDb, getUserSubscription } from "./db";
 import { sendEmail } from "./_core/email";
 import { throttle } from "./portalAccess";
 import { escapeText } from "./actionQueue";
@@ -53,38 +54,53 @@ export const buyers = router({
       .from(o)
       .where(and(eq(o.code, input), inArray(o.visibility, ["link", "public"])));
     if (!offer) throw new TRPCError({ code: "NOT_FOUND" });
-    return {...offer,point:knownPoint({address:offer.title})};
+    return { ...offer, point: knownPoint({ address: offer.title }) };
   }),
   submit: publicProcedure
-    .input(buyerFields.extend({ offer: code, consent: z.literal(true),accepted:z.literal(true).optional(),snapshot:z.string().max(8000).optional() }))
+    .input(
+      buyerFields.extend({
+        offer: code,
+        consent: z.literal(true),
+        accepted: z.literal(true).optional(),
+        snapshot: z.string().max(8000).optional(),
+      })
+    )
     .mutation(async ({ ctx, input }) => {
       throttle("buy:" + ctx.req.ip, 12);
       const db = await database();
-      const offer=await db.transaction(async tx=>{
-        const [listing]=await tx.select().from(o).where(and(eq(o.code,input.offer),inArray(o.visibility,["link","public"]))).for("update");
-        if(!listing)throw new TRPCError({code:"NOT_FOUND"});
-        const {consent,accepted,snapshot,...values}=input;
-        const expected=listing.terms.trim()?offerSnapshot(listing):undefined;
-        if(snapshot!==expected || (expected&&!accepted))throw new TRPCError({code:"CONFLICT",message:"Review the current purchase terms and confirm your agreement before submitting."});
-        await tx.insert(r).values({...values,acceptedTerms:expected??null,acceptedAt:expected?new Date():null});
-        return listing;
-      });
-      try {
-        const owner = await getUserById(offer.owner);
-        if (owner?.email)
-          await sendEmail({
-            to: owner.email,
-            subject: "New Keycove buyer application",
-            html:
-              (offer.terms.trim()?"<p>The buyer agreed in principle to the displayed terms.</p>":"")+"<p>A buyer submitted an application for " +
-              escapeText(offer.title) +
-              ".</p><a href='" +
-              origin +
-              "/buyers'>Review buyer application</a>",
+      const id = await db.transaction(async tx => {
+        const [listing] = await tx
+          .select()
+          .from(o)
+          .where(
+            and(
+              eq(o.code, input.offer),
+              inArray(o.visibility, ["link", "public"])
+            )
+          )
+          .for("update");
+        if (!listing) throw new TRPCError({ code: "NOT_FOUND" });
+        const { consent, accepted, snapshot, ...values } = input;
+        const expected = listing.terms.trim()
+          ? offerSnapshot(listing)
+          : undefined;
+        if (snapshot !== expected || (expected && !accepted))
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "Review the current purchase terms and confirm your agreement before submitting.",
           });
-      } catch {
-        console.warn("Buyer alert unavailable");
-      }
+        const [created] = await tx.insert(r).values({
+          ...values,
+          nextWork: new Date(Date.now() - 2000),
+          acceptedTerms: expected ?? null,
+          acceptedAt: expected ? new Date() : null,
+        });
+        return created.insertId;
+      });
+      void buyerWork(id).catch(() =>
+        console.warn("Buyer work queued for retry")
+      );
       return { received: true };
     }),
   mine: pro.query(async ({ ctx }) => {
@@ -135,6 +151,47 @@ export const buyers = router({
         .update(o)
         .set({ visibility: input.visibility })
         .where(and(eq(o.code, input.code), eq(o.owner, ctx.user.id)));
+    }),
+  decide: pro
+    .input(
+      z.object({
+        code,
+        id: z.number().int().positive(),
+        action: z.enum(["approve", "retry"]),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const offer = await ownedOffer(ctx.user.id, input.code);
+      const db = await database();
+      const key = and(eq(r.offer, input.code), eq(r.id, input.id));
+      const [row] = await db.select().from(r).where(key);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND" });
+      if (input.action === "retry") {
+        throttle("retry-review:" + ctx.user.id, 15);
+        if (!row.nextWork) {
+          await db
+            .update(r)
+            .set({ nextWork: new Date(Date.now() - 2000), attempts: 0 })
+            .where(key);
+          await buyerWork(row.id);
+        }
+        return;
+      }
+      if (row.approvedAt) return;
+      if (
+        !row.reviewed ||
+        offer.visibility === "paused" ||
+        (offer.terms.trim() && row.acceptedTerms !== offerSnapshot(offer))
+      )
+        throw new TRPCError({
+          code: "CONFLICT",
+          message:
+            "Review the application and confirm current terms before approval.",
+        });
+      await db
+        .update(r)
+        .set({ approvedBy: ctx.user.id, approvedAt: new Date() })
+        .where(key);
     }),
   review: pro
     .input(z.object({ code, id: z.number().int() }))

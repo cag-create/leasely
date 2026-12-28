@@ -1,5 +1,5 @@
-import {MapView} from "@/components/Map";
-import {PrivateTerms} from "./PurchaseTerms";
+import { MapView } from "@/components/Map";
+import { PrivateTerms } from "./PurchaseTerms";
 import { useState } from "react";
 import { useParams } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import DashboardLayout from "@/components/DashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { agreementText, offerSnapshot, structures, buyerFields, offerFields } from "@shared/buyers";
+import {
+  agreementText,
+  offerSnapshot,
+  structures,
+  buyerFields,
+  offerFields,
+} from "@shared/buyers";
 import { toast } from "sonner";
 import { CheckCircle2, House } from "lucide-react";
 
@@ -23,7 +29,7 @@ export default function BuyerApplication() {
   const send = trpc.buyers.submit.useMutation();
   const [error, setError] = useState("");
   const offer = q.data;
-  const snapshot=offer?.terms.trim()?offerSnapshot(offer):undefined;
+  const snapshot = offer?.terms.trim() ? offerSnapshot(offer) : undefined;
   return (
     <main className="bg-slate-50 min-h-screen text-slate-900 pb-14">
       <header className="bg-[#17274C] text-white">
@@ -70,19 +76,43 @@ export default function BuyerApplication() {
                 return;
               }
               send.mutate(
-                { ...fields.data, offer: code, consent: true, snapshot, accepted:snapshot&&new FormData(e.currentTarget).has("accepted")?true:undefined },
+                {
+                  ...fields.data,
+                  offer: code,
+                  consent: true,
+                  snapshot,
+                  accepted:
+                    snapshot && new FormData(e.currentTarget).has("accepted")
+                      ? true
+                      : undefined,
+                },
                 {
                   onSuccess: () => window.scrollTo(0, 0),
                   onError: err => {
-                    if(err.data?.code==="CONFLICT"){void q.refetch();setError(err.message);return}
+                    if (err.data?.code === "CONFLICT") {
+                      void q.refetch();
+                      setError(err.message);
+                      return;
+                    }
                     setError(
                       "Unable to confirm submission. Check with the seller before retrying."
-                    )},
+                    );
+                  },
                 }
               );
             }}
           >
-            {offer.point&&<details className="bg-white rounded-xl border p-3"><summary className="cursor-pointer font-semibold">View approximate location</summary><MapView pins={[{...offer.point,label:"Property"}]} className="mt-3 h-52 rounded-xl overflow-hidden"/></details>}
+            {offer.point && (
+              <details className="bg-white rounded-xl border p-3">
+                <summary className="cursor-pointer font-semibold">
+                  View approximate location
+                </summary>
+                <MapView
+                  pins={[{ ...offer.point, label: "Property" }]}
+                  className="mt-3 h-52 rounded-xl overflow-hidden"
+                />
+              </details>
+            )}
             <div className="rounded-xl p-4 bg-teal-50 text-teal-950 text-sm space-y-2">
               <strong>Purchase terms</strong>
               <p className="whitespace-pre-wrap break-words">
@@ -122,7 +152,9 @@ export default function BuyerApplication() {
               ))}
             </section>
             <section className={box}>
-              <h2 className="font-bold text-xl">Your budget and financing details</h2>
+              <h2 className="font-bold text-xl">
+                Your budget and financing details
+              </h2>
               {(
                 [
                   ["down", "How much have you set aside for a down payment?"],
@@ -158,14 +190,31 @@ export default function BuyerApplication() {
                 />
               </label>
               <p className="text-sm">
-                This is a nonbinding inquiry. It does not create a purchase
-                agreement, guarantee financing or authorize a payment.
+                AI helps the seller summarize reported amounts. The seller makes
+                all decisions. This is a nonbinding inquiry. It does not create
+                a purchase agreement, guarantee financing or authorize a
+                payment.
               </p>
-              {snapshot&&<div key={snapshot} className="space-y-3 border rounded-xl p-4 bg-indigo-50 text-sm">
-                <strong>Confirm the seller’s purchase terms</strong>
-                <p className="whitespace-pre-wrap break-words">{offer.terms}</p>
-                <label className="flex gap-3 font-semibold"><input className="size-5 shrink-0" type="checkbox" required name="accepted"/>{agreementText}</label>
-              </div>}
+              {snapshot && (
+                <div
+                  key={snapshot}
+                  className="space-y-3 border rounded-xl p-4 bg-indigo-50 text-sm"
+                >
+                  <strong>Confirm the seller’s purchase terms</strong>
+                  <p className="whitespace-pre-wrap break-words">
+                    {offer.terms}
+                  </p>
+                  <label className="flex gap-3 font-semibold">
+                    <input
+                      className="size-5 shrink-0"
+                      type="checkbox"
+                      required
+                      name="accepted"
+                    />
+                    {agreementText}
+                  </label>
+                </div>
+              )}
               <label className="flex gap-3 text-sm">
                 <input type="checkbox" className="size-5 shrink-0" required />I
                 agree to share these details with the seller for review and to
@@ -204,6 +253,10 @@ export function BuyerDesk() {
     onError: fail,
   });
   const change = trpc.buyers.visibility.useMutation({
+    onSuccess: reload,
+    onError: fail,
+  });
+  const decide = trpc.buyers.decide.useMutation({
     onSuccess: reload,
     onError: fail,
   });
@@ -291,7 +344,7 @@ export function BuyerDesk() {
             <section className={box + " break-words"} key={o.code}>
               <h2 className="font-bold text-xl">{o.title}</h2>
               <p>{o.kind}</p>
-              {!o.terms.trim()&&<PrivateTerms code={o.code}/>}
+              {!o.terms.trim() && <PrivateTerms code={o.code} />}
               <p className="whitespace-pre-wrap">{o.terms}</p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -371,18 +424,18 @@ export function BuyerDesk() {
                   </form>
                 </>
               )}
-              <Button variant="outline" asChild>
-                <a href={"/agreements?offer=" + o.code}>
-                  Upload purchase contract
-                </a>
-              </Button>
               <h3 className="font-semibold">
                 Applications ({requests.length})
               </h3>
               {requests.map(r => (
                 <details key={r.id} className="rounded-xl border p-4 space-y-2">
                   <summary className="cursor-pointer font-semibold">
-                    {r.name} · {r.reviewed ? "Reviewed" : "New"}
+                    {r.name} ·{" "}
+                    {r.approvedAt
+                      ? "Approved"
+                      : r.reviewed
+                        ? "Reviewed"
+                        : "New"}
                   </summary>
                   <p>{r.address}</p>
                   <p>
@@ -392,11 +445,96 @@ export function BuyerDesk() {
                   <p>Monthly budget {cash(r.monthly)}</p>
                   <p>Monthly income {cash(r.income)}</p>
                   <p className="whitespace-pre-wrap">{r.proposal}</p>
-                  {r.acceptedTerms&&r.acceptedAt?<details className="rounded-lg p-3 bg-teal-50 text-teal-950">
-                  <summary className="font-semibold cursor-pointer">Agreed in principle · {new Date(r.acceptedAt).toLocaleString()}</summary>
-                  <p>{JSON.parse(r.acceptedTerms).title} · {JSON.parse(r.acceptedTerms).kind}</p>
-                  <p className="whitespace-pre-wrap my-2">{JSON.parse(r.acceptedTerms).terms}</p>
-                  <p>{JSON.parse(r.acceptedTerms).statement}</p></details>:<><p>Application terms not accepted on file</p><PrivateTerms code={o.code} request={r}/></>}
+                  {r.acceptedTerms && r.acceptedAt ? (
+                    <details className="rounded-lg p-3 bg-teal-50 text-teal-950">
+                      <summary className="font-semibold cursor-pointer">
+                        Agreed in principle ·{" "}
+                        {new Date(r.acceptedAt).toLocaleString()}
+                      </summary>
+                      <p>
+                        {JSON.parse(r.acceptedTerms).title} ·{" "}
+                        {JSON.parse(r.acceptedTerms).kind}
+                      </p>
+                      <p className="whitespace-pre-wrap my-2">
+                        {JSON.parse(r.acceptedTerms).terms}
+                      </p>
+                      <p>{JSON.parse(r.acceptedTerms).statement}</p>
+                    </details>
+                  ) : (
+                    <>
+                      <p>Application terms not accepted on file</p>
+                      <PrivateTerms code={o.code} request={r} />
+                    </>
+                  )}
+                  <div className="p-4 bg-slate-50 text-slate-900 space-y-2 rounded-lg">
+                    <strong>AI application summary</strong>
+                    <p>
+                      {r.aiReview ??
+                        (r.nextWork
+                          ? "Review queued. Refresh for updates."
+                          : "No AI summary available.")}
+                    </p>
+                    <p className="text-sm">
+                      Self-reported figures. Identity, funds and documents have
+                      not been verified.
+                    </p>
+                    <p className="text-sm">
+                      {r.alertAt
+                        ? "Seller email accepted for delivery"
+                        : r.nextWork
+                          ? "Email pending"
+                          : "Email delivery unconfirmed"}
+                    </p>
+                    {!r.nextWork && (!r.aiReview || !r.alertAt) && (
+                      <Button
+                        variant="outline"
+                        disabled={decide.isPending}
+                        onClick={() =>
+                          decide.mutate({
+                            action: "retry",
+                            id: r.id,
+                            code: o.code,
+                          })
+                        }
+                      >
+                        Retry missing review or email
+                      </Button>
+                    )}
+                  </div>
+                  {r.approvedAt ? (
+                    <div className="space-y-2">
+                      <p>
+                        Approved · {new Date(r.approvedAt).toLocaleString()}
+                      </p>
+                      <Button asChild>
+                        <a href={"/agreements?offer=" + o.code}>
+                          Upload purchase contract
+                        </a>
+                      </Button>
+                    </div>
+                  ) : (
+                    r.reviewed && (
+                      <Button
+                        disabled={decide.isPending}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "Approve " +
+                                r.name +
+                                " for contract preparation? No contract will be sent yet."
+                            )
+                          )
+                            decide.mutate({
+                              action: "approve",
+                              id: r.id,
+                              code: o.code,
+                            });
+                        }}
+                      >
+                        Approve buyer
+                      </Button>
+                    )
+                  )}
                   {!r.reviewed && (
                     <Button
                       onClick={() => review.mutate({ id: r.id, code: o.code })}

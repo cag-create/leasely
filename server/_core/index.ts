@@ -341,6 +341,7 @@ async function startServer() {
 
   server.listen(port, "0.0.0.0", () => {
     console.log(`Server running on port ${port}`);
+    import("../buyerWork").then(m=>m.startBuyerWork());
     // Seed lease templates after the server is accepting traffic so DB
     // hiccups don't block startup. Idempotent: only inserts missing rows.
     // Then immediately run the version-migration sweep so any edits to

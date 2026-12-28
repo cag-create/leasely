@@ -1,3 +1,5 @@
+import {applicationKey,applicationListing,rentalAlert} from "./rentalAccess";
+import {rentalTerms} from "../shared/rentalTerms";
 import {censusLookup} from "./census";
 import {purchaseTerms} from "./purchaseTerms";
 import {dealFiles,portalFiles,portalFile} from "./dealFiles";
@@ -3604,16 +3606,28 @@ export const appRouter = router({
 
   // ─── Rental Applications ────────────────────────────────────────────────────
   applications: router({
+    form: publicProcedure.input(z.object({id:z.number().int(),key:z.string().optional()})).query(({input})=>applicationListing(input.id,input.key)),
+    access: protectedProcedure.input(z.number().int()).query(async({ctx,input})=>{
+      const l=await getListingById(input);
+      if(!l||l.userId!==ctx.user.id||!["private","active"].includes(l.status))throw new TRPCError({code:"NOT_FOUND"});
+      return {key:l.status==="private"?applicationKey(l.id,l.userId):""}
+    }),
+    terms: protectedProcedure.input(z.object({id:z.number().int(),screeningTerms:z.string().trim().max(1200),holdingTerms:z.string().trim().max(1200)})).mutation(async({ctx,input})=>{
+      if((await getUserSubscription(ctx.user.id))?.tier!=="paid")throw new TRPCError({code:"FORBIDDEN"});
+      const db=await getDb();if(!db)throw new TRPCError({code:"SERVICE_UNAVAILABLE"});
+      const {id,...fields}=input;await db.update(marketplaceListings).set(fields).where(and(eq(marketplaceListings.id,id),eq(marketplaceListings.userId,ctx.user.id)));
+    }),
     sendInvite: protectedProcedure.input(z.object({listingId:z.number().int(),email:z.string().trim().email(),formType:z.enum(["standard","coliving_member"])})).mutation(async({ctx,input})=>{
       const listing=await getListingById(input.listingId);
-      if(!listing||listing.userId!==ctx.user.id||listing.status!=="active") throw new TRPCError({code:"PRECONDITION_FAILED",message:"Select an active listing."});
-      const url=(process.env.VITE_APP_URL??"https://keycove.net")+"/apply/"+listing.id+"?type="+input.formType+"&amp;state="+encodeURIComponent(listing.state??"");
+      if(!listing||listing.userId!==ctx.user.id||!["active","private"].includes(listing.status)) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Select an active or private listing."});
+      const url=(process.env.VITE_APP_URL??"https://keycove.net")+"/apply/"+listing.id+"?type="+input.formType+"&amp;state="+encodeURIComponent(listing.state??"")+(listing.status==="private"?"&amp;key="+applicationKey(listing.id,listing.userId):"");
       const sent=await sendEmail({to:input.email,subject:"Keycove rental application",html:"<p>You've been invited to apply for "+escapeText(listing.address??"a rental")+".</p><a href='"+url+"'>Open rental application</a>"});
       if(!sent) throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Email was not accepted. Please retry."});
       return {success:true};
     }),
     /** Public: submit a rental application for a listing */
     submit: publicProcedure.input(z.object({
+      key:z.string().optional(),leaseLength:z.string().trim().min(1).max(80),applicationTerms:z.string().max(4000),
       listingId: z.number(),
       landlordUserId: z.number(),
       applicantName: z.string().min(1),
@@ -3630,7 +3644,7 @@ export const appRouter = router({
       occupation: z.string().optional(),
       monthlyIncome: z.string().optional(),
       applicationFormType: z.enum(["standard", "coliving_member"]).default("standard"),
-      moveInDate: z.string().optional(),
+      moveInDate:z.string().date(),
       roomPreference: z.string().optional(),
       lifestyleNotes: z.string().optional(),
       state: z.string().max(2).optional(),
@@ -3646,10 +3660,12 @@ export const appRouter = router({
       creditCheckConsent: z.boolean().default(false),
       signatureDataUrl: z.string().optional(),
     })).mutation(async ({ input }) => {
-      const listing=await getListingById(input.listingId);
-      if(!listing || listing.status!=="active"||listing.userId!==input.landlordUserId)throw new TRPCError({code:"NOT_FOUND"});
+      const listing=await applicationListing(input.listingId,input.key);
+      if(input.applicationTerms!==rentalTerms(listing))throw new TRPCError({code:"CONFLICT",message:"Rental terms changed. Refresh and review before signing."});
+      if(listing.userId!==input.landlordUserId)throw new TRPCError({code:"NOT_FOUND"});
       if(!input.backgroundCheckConsent||!input.creditCheckConsent||!input.stateDisclosureAgreed||!input.signatureDataUrl?.trim())throw new TRPCError({code:"BAD_REQUEST",message:"Review the disclosures, consents and application signature."});
       const id = await createRentalApplication({
+        leaseLength:input.leaseLength,applicationTerms:input.applicationTerms,alertDue:new Date(Date.now()-2000),
         listingId: input.listingId,
         landlordUserId: input.landlordUserId,
         applicantName: input.applicantName,
@@ -3684,6 +3700,7 @@ export const appRouter = router({
         signedAt: input.signatureDataUrl ? new Date() : undefined,
         status: "submitted",
       });
+      void rentalAlert(id).catch(()=>console.warn("Rental alert queued",id));
       await reviewSubmission(id,input.landlordUserId,input).catch(()=>console.warn("Application review retry needed",id));
       notifyNewApplication({ landlordUserId: input.landlordUserId, applicantName: input.applicantName, applicationId: id });
       return { id, success: true };

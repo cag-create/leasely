@@ -1,3 +1,4 @@
+import {rentalTerms} from "@shared/rentalTerms";
 import { useState } from "react";
 import { useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -69,7 +70,7 @@ export default function PublicApplication() {
     employerPhone: "",
     occupation: "",
     monthlyIncome: "",
-    moveInDate: "",
+    moveInDate: "",leaseLength:"",
     roomPreference: "",
     lifestyleNotes: "",
     hasPets: false,
@@ -84,8 +85,9 @@ export default function PublicApplication() {
     signatureDataUrl: "",
   });
 
-  const { data: listing, isLoading: listingLoading, error: listingError } = trpc.marketplace.getListingById.useQuery(
-    { id },
+  const key=new URLSearchParams(location.search).get("key")??undefined;
+  const { data: listing, isLoading: listingLoading, error: listingError } = trpc.applications.form.useQuery(
+    { id,key },
     { enabled: id > 0 }
   );
 
@@ -98,7 +100,7 @@ export default function PublicApplication() {
     },
   });
 
-  const isCoLiving = listing?.propertyType === "co_living";
+  const isCoLiving = listing?.propertyType === "co_living"||new URLSearchParams(location.search).get("type")==="coliving_member";
   const state = listing?.state ?? "";
   const disclosure = STATE_DISCLOSURES[state] ?? STATE_DISCLOSURES.DEFAULT;
 
@@ -120,7 +122,7 @@ export default function PublicApplication() {
     }
     if(!form.signatureDataUrl.trim()){toast.error("Type your full name to sign the application.");return;}
     submitMutation.mutate({
-      listingId: id,
+      listingId: id,key,applicationTerms:listing?rentalTerms(listing):"",
       landlordUserId: listing?.userId ?? 0,
       applicationFormType: isCoLiving ? "coliving_member" : "standard",
       state: state || undefined,
@@ -200,6 +202,9 @@ export default function PublicApplication() {
       {/* Form body */}
       <div className="max-w-2xl mx-auto px-4 py-8">
 
+        {(step===1||step===5)&&<section className="mb-5 rounded-xl p-4 border border-teal-300/30 bg-teal-900/30 text-white space-y-2 text-sm break-words"><h2 className="font-bold text-lg">Rental terms</h2><p className="whitespace-pre-line leading-6">{rentalTerms(listing)}</p>
+        {step===5&&<p>Requested move-in · {form.moveInDate} · {form.leaseLength}</p>}
+        <p>Keycove checks for missing or inconsistent details. The owner reviews your application. Any background report requires a separate screening process.</p></section>}
         {/* Step 1: Personal Info */}
         {step === 1 && (
           <div className="space-y-5">
@@ -221,8 +226,9 @@ export default function PublicApplication() {
                   <Input type="tel" value={form.applicantPhone} onChange={e => update("applicantPhone", e.target.value)} placeholder="(555) 000-0000" className="form-input-dark" />
                 </FormField>
               </FormRow>
-              <FormField label="Desired Move-In Date">
-                <Input type="date" value={form.moveInDate} onChange={e => update("moveInDate", e.target.value)} className="form-input-dark" />
+              <FormField label="Desired lease length *"><Input name="leaseLength" value={form.leaseLength} onChange={e=>update("leaseLength",e.target.value)} maxLength={80} placeholder="12 months or month-to-month" className="form-input-dark"/></FormField>
+              <FormField label="Requested move-in date *">
+                <Input name="moveInDate" type="date" value={form.moveInDate} onChange={e => update("moveInDate", e.target.value)} className="form-input-dark" />
               </FormField>
               {isCoLiving && (
                 <>
@@ -419,6 +425,8 @@ export default function PublicApplication() {
             <Button onClick={() => {
               if (step === 1 && !form.applicantName) { toast.error("Please enter your full name."); return; }
               if (step === 1 && !form.applicantEmail) { toast.error("Please enter your email."); return; }
+              if(step===1&&(!form.moveInDate||!form.leaseLength.trim())){toast.error("Enter your requested move-in date and desired lease length.");return;}
+              window.scrollTo(0,0);
               setStep(s => s + 1);
             }} className="gap-2 font-bold" style={{ background: "#4F46E5", color: "#3A2410" }}>
               Continue <ChevronRight className="w-4 h-4" />
