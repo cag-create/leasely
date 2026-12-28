@@ -16,6 +16,7 @@ const fmt = (cents: number) =>
 
 export default function Payouts() {
   const utils = trpc.useUtils();
+  const owner = trpc.marketplace.ownerBanking.useQuery(undefined,{retry:false});
 
   const { data: status, isLoading: statusLoading, refetch: refetchStatus } =
     trpc.marketplace.getStripeConnectStatus.useQuery(undefined, { retry: false });
@@ -30,7 +31,11 @@ export default function Payouts() {
   // Handle return from Stripe onboarding (?stripe=success / refresh).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("stripe")) {
+    const result=params.get("stripe");
+    if (result) {
+      if (result==="mismatch") toast.error("The selected account did not match the configured account. Rent routing was unchanged. Review connected apps in Stripe.");
+      if (result==="blocked") toast.error("Stripe setup did not finish. Check your verified email and try again.");
+      if (result==="incomplete") toast.error("Complete your payment and payout requirements at Stripe, then reconnect.");
       refetchStatus();
       refetchBank();
       refetchBalance();
@@ -70,10 +75,29 @@ export default function Payouts() {
           </p>
         </div>
 
-        {statusLoading ? (
+        {statusLoading || owner.isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
           </div>
+        ) : owner.isError ? <p>Banking settings unavailable. Refresh to try again.</p> : owner.data ? (
+          <section className="rounded-2xl border bg-white p-5 sm:p-8 space-y-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Rent deposits</p>
+            <h2 className="text-xl font-bold text-slate-900">Redrock Property Group</h2>
+            {isActive ? <>
+              <p className="text-emerald-700">Stripe payments and payouts enabled · ending {status?.accountId?.slice(-4)}</p>
+              <a href="https://dashboard.stripe.com/" className="underline">Manage deposits in Stripe</a>
+            </> : <>
+              <p className="text-sm text-slate-700">Online rent collection is paused. Use your existing Redrock Stripe account. Keycove will only accept the configured account for rent deposits.</p>
+              <ol className="list-decimal pl-5 text-sm space-y-3">
+                <li>{owner.data.verified ? "Your email is verified." : <a className="underline" href="/dashboard">Verify your email from the dashboard</a>}</li>
+                <li>{owner.data.configured ? "Stripe connection settings are ready." : "Setup pending. Confirm Redrock’s account ID and configure the Keycove Stripe Connect client and redirect address."}</li>
+                <li>Select Redrock Property Group in Stripe and review the requested read and write access before approving.</li>
+              </ol>
+              {owner.data.configured && owner.data.verified && !status?.accountId ?
+                <Button asChild><a href="/api/stripe/owner/start">Connect existing Stripe account</a></Button> :
+                <a className="inline-block underline" href="https://dashboard.stripe.com/">Open Stripe dashboard</a>}
+            </>}
+          </section>
         ) : !isActive ? (
           /* ── Not connected / pending onboarding ── */
           <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm">
@@ -86,10 +110,10 @@ export default function Payouts() {
             <p className="text-sm text-gray-500 mt-2 max-w-md mx-auto">
               {isPending
                 ? "Stripe still needs a few details before payouts turn on. Pick up where you left off."
-                : "Add your bank once and rent from every tenant deposits straight to you. Tenants pay free by ACH; you get instant payouts."}
+                : "Create a Stripe Express account to receive rent. Payout timing depends on eligibility and payment method."}
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 my-6 text-left">
-              {["Direct bank deposits", "Instant payouts", "Free ACH for tenants", "Full payout history"].map((f) => (
+              {["Direct bank deposits", "Payout options", "ACH payments", "Full payout history"].map((f) => (
                 <div key={f} className="flex items-center gap-2 text-xs text-gray-600">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" /> {f}
                 </div>
@@ -104,7 +128,7 @@ export default function Payouts() {
             >
               {connectMutation.isPending
                 ? <><Loader2 className="h-4 w-4 animate-spin" /> Opening Stripe…</>
-                : <><CreditCard className="h-4 w-4" /> {isPending ? "Continue setup" : "Connect Bank Account"}</>}
+                : <><CreditCard className="h-4 w-4" /> {isPending ? "Continue setup" : "Set up Stripe Express"}</>}
             </Button>
             <p className="text-xs text-gray-400 mt-3 flex items-center justify-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5" /> Bank-level security · Stripe Connect

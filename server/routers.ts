@@ -1,3 +1,4 @@
+import { isPlatformOwner, existingAccountConfig, eligibleDestination } from "./ownerStripe";
 import {rentOptions} from "./rentSettlement";
 import {escapeText} from "./actionQueue";
 import { operations } from "./operations";
@@ -1427,6 +1428,7 @@ export const appRouter = router({
     // ─── Stripe Connect ───────────────────────────────────────────────────────
 
     createStripeConnectLink: protectedProcedure.mutation(async ({ ctx }) => {
+      if (isPlatformOwner(ctx.user)) throw new TRPCError({code:"FORBIDDEN",message:"Use the existing Stripe account from Payouts."});
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Stripe Connect requires a Pro subscription" });
@@ -1473,6 +1475,9 @@ export const appRouter = router({
       return { url: link.url };
     }),
 
+    ownerBanking: protectedProcedure.query(({ctx}) => isPlatformOwner(ctx.user)
+      ? {verified:Boolean(ctx.user.emailVerified), configured:!!existingAccountConfig()} : null),
+
     getStripeConnectStatus: protectedProcedure.query(async ({ ctx }) => {
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid") return { status: "not_connected" as const, accountId: null };
@@ -1483,7 +1488,9 @@ export const appRouter = router({
 
       try {
         const account = await stripe.accounts.retrieve(sub.stripeConnectAccountId);
-        const isActive = account.charges_enabled && account.payouts_enabled;
+        const isActive = isPlatformOwner(ctx.user)
+          ? eligibleDestination(account,existingAccountConfig()?.target ?? "")
+          : account.charges_enabled && account.payouts_enabled;
         const nextStatus = isActive ? "active" as const : "pending" as const;
         if (sub.stripeConnectStatus !== nextStatus) {
           await setStripeConnectAccount(ctx.user.id, sub.stripeConnectAccountId, nextStatus);
@@ -1717,7 +1724,8 @@ export const appRouter = router({
     requestInstantPayout: protectedProcedure
       .input(z.object({ amountCents: z.number().min(100).optional() }))
       .mutation(async ({ ctx, input }) => {
-        const sub = await getUserSubscription(ctx.user.id);
+        if (isPlatformOwner(ctx.user)) throw new TRPCError({code:"FORBIDDEN",message:"Use the existing Stripe account from Payouts."});
+      const sub = await getUserSubscription(ctx.user.id);
         if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN", message: "Pro subscription required" });
         if (!sub.stripeConnectAccountId) throw new TRPCError({ code: "BAD_REQUEST", message: "Stripe Connect not set up. Please connect your bank account first." });
         const stripe = getStripe();
@@ -1836,6 +1844,7 @@ export const appRouter = router({
      * manage tax details. This is the canonical place bank info is edited.
      */
     createExpressLoginLink: protectedProcedure.mutation(async ({ ctx }) => {
+      if (isPlatformOwner(ctx.user)) throw new TRPCError({code:"FORBIDDEN",message:"Use the existing Stripe account from Payouts."});
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || !sub.stripeConnectAccountId) throw new TRPCError({ code: "BAD_REQUEST", message: "Connect your bank account first." });
       const stripe = getStripe();
@@ -6746,7 +6755,7 @@ ${JSON.stringify(applicantPayload, null, 2)}`;
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This lease is not awaiting payment." });
         }
         const sub = await getUserSubscription(lease.landlordUserId);
-        if (!sub || !sub.stripeConnectAccountId) {
+        if (!sub?.stripeConnectAccountId || sub.stripeConnectStatus !== "active") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Landlord has not set up payments yet — please contact them." });
         }
         const stripe = getStripe();

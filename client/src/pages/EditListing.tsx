@@ -43,7 +43,7 @@ export default function EditListing() {
   const params = useParams<{ id: string }>();
   const listingId = parseInt(params.id ?? "0");
   const [, navigate] = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
   const [step, setStep] = useState(1);
   const [photos, setPhotos] = useState<string[]>([]);
   const [geocoding, setGeocoding] = useState(false);
@@ -178,6 +178,7 @@ export default function EditListing() {
     });
   };
 
+  if (loading) return <p className="p-8">Checking your account…</p>;
   if (!isAuthenticated) {
     navigate("/login");
     return null;

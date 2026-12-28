@@ -1,3 +1,4 @@
+import { registerOwnerStripe } from "../ownerStripe";
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
@@ -267,6 +268,7 @@ async function startServer() {
 
   // Health check for Railway (basic — used by Railway's healthcheck)
   // Includes commit SHA so deploy.yml can verify the NEW build is live (not stale).
+  registerOwnerStripe(app);
   app.get("/api/health", (_req, res) => {
     res.json({
       status: "ok",
