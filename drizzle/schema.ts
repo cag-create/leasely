@@ -1768,3 +1768,15 @@ export const dealFiles=mysqlTable("deal_files",{
  expires:timestamp("expires"),
  created:timestamp("created").notNull().defaultNow()
 });
+
+export const purchaseQuotes=mysqlTable("purchase_quotes",{
+ offer:varchar("offer",{length:40}).primaryKey(),
+ price:int("price").notNull(),down:int("down").notNull(),bps:int("bps").notNull(),months:int("months").notNull()
+});
+export const purchaseResponses=mysqlTable("purchase_responses",{
+ requestId:int("requestId").primaryKey(),offer:varchar("offer",{length:40}).notNull(),
+ owner:int("owner").notNull(),recipient:varchar("recipient",{length:320}).notNull(),
+ snapshot:text("snapshot").notNull(),digest:varchar("digest",{length:64}).unique(),expires:timestamp("expires").notNull(),
+ sentAt:timestamp("sentAt").notNull().defaultNow(),
+ answer:varchar("answer",{length:16}),typedName:varchar("typedName",{length:160}),answeredAt:timestamp("answeredAt")
+});

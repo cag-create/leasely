@@ -94,17 +94,18 @@ export function loadMapScript() {
   if (typeof window !== "undefined" && window.google?.maps) {
     return Promise.resolve(null);
   }
-  return new Promise(resolve => {
+  return new Promise((resolve,reject) => {
+    const timeout=setTimeout(()=>reject(new Error("Map timed out")),7000);
     const script = document.createElement("script");
     script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&v=weekly&libraries=marker,places,geocoding,geometry`;
     script.async = true;
     script.crossOrigin = "anonymous";
     script.onload = () => {
-      resolve(null);
+      clearTimeout(timeout);resolve(null);
       script.remove(); // Clean up immediately
     };
     script.onerror = () => {
-      console.error("Failed to load Google Maps script");
+      clearTimeout(timeout);reject(new Error("Map unavailable"));
     };
     document.head.appendChild(script);
   });
@@ -127,7 +128,7 @@ export function MapView({
   const map = useRef<google.maps.Map | null>(null);
 
   const init = usePersistFn(async () => {
-    await loadMapScript();
+    try{await loadMapScript()}catch{if(mapContainer.current)mapContainer.current.textContent="Map unavailable. Retry or use the list view.";return}
     if (!mapContainer.current) {
       console.error("Map container not found");
       return;

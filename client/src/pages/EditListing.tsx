@@ -1,3 +1,4 @@
+import {ManualPoint} from "@/components/ManualPoint";
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
@@ -9,7 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import Navbar from "@/components/Navbar";
-import { loadMapScript } from "@/components/Map";
+import { lookupPoint } from "@/lib/lookupPoint";
+import {addressKey,addressFields} from "@shared/listingAddress";
 import { toast } from "sonner";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue
@@ -54,7 +56,7 @@ export default function EditListing() {
     { enabled: !!listingId }
   );
 
-  const { register, handleSubmit, setValue, watch, reset } = useForm<FormData>();
+  const { getValues,register, handleSubmit, setValue, watch, reset } = useForm<FormData>();
   const watchedValues = watch();
   const utils = trpc.useUtils();
 
@@ -128,24 +130,31 @@ export default function EditListing() {
     e.target.value = "";
   }, []);
 
-  const geocodeAddress = useCallback(async () => {
-    const addr = `${watchedValues.address}, ${watchedValues.city}, ${watchedValues.state} ${watchedValues.zip}`;
-    if (!watchedValues.address || !watchedValues.city) { toast.error("Fill in address and city first"); return; }
-    setGeocoding(true);
-    try {
-      await loadMapScript();
-      if (!window.google?.maps) { toast.error("Map service unavailable"); setGeocoding(false); return; }
-      const geocoder = new google.maps.Geocoder();
-      geocoder.geocode({ address: addr }, (results, status) => {
-        if (status === "OK" && results?.[0]) {
-          toast.success("Address verified on map!");
-        } else {
-          toast.error("Could not verify address — listing will still save.");
-        }
-        setGeocoding(false);
-      });
-    } catch { setGeocoding(false); }
-  }, [watchedValues]);
+  const [point,setPoint]=useState<{lat:number;lng:number;key:string;display:string}|null>(null);
+  const geocodedCoords=point?.key===addressKey(watchedValues)?point:null;
+  const [locationError,setLocationError]=useState("");
+  function normalizeAddress(){
+    const input=getValues();
+    const fields=addressFields(input);
+    for(const key of ["address","city","state","zip"] as const)if(input[key]!==fields[key])setValue(key,fields[key],{shouldDirty:true});
+    return fields;
+  }
+  async function geocodeAddress(){
+    if(geocoding)return;
+    const fields=normalizeAddress();
+    if(!fields.address||!fields.city){setLocationError("Provide the street and city, or paste a full US address.");return}
+    setLocationError("");setGeocoding(true);
+    const key=addressKey(fields);
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try{
+      const result=await Promise.race([lookupPoint(fields),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("Timeout")),12000)})]);
+      if(addressKey(getValues())!==key){setLocationError("Address changed. Please verify again.");return}
+      if(!result)throw Error("No match");
+      if(result.zip&&!fields.zip)setValue("zip",result.zip,{shouldDirty:true});
+      setPoint({...result,key:addressKey(getValues())});
+    }catch{setLocationError("Could not match the street. Check the address and ZIP and retry. You can continue without a map pin.")}
+    finally{clearTimeout(timer);setGeocoding(false)}
+  }
 
   const onSubmit = (data: FormData) => {
     updateMutation.mutate({
@@ -153,11 +162,10 @@ export default function EditListing() {
       title: data.title,
       description: data.description,
       propertyType: data.propertyType,
-      address: data.address,
-      city: data.city,
-      state: data.state,
-      zip: data.zip,
+      ...addressFields(data),
       neighborhood: data.neighborhood,
+      latitude:geocodedCoords?.lat??(listing&&addressKey(listing)!==addressKey(data)?null:undefined),
+      longitude:geocodedCoords?.lng??(listing&&addressKey(listing)!==addressKey(data)?null:undefined),
       monthlyRent: Number(data.monthlyRent),
       securityDeposit: data.securityDeposit ? Number(data.securityDeposit) : undefined,
       bedrooms: data.bedrooms,
@@ -260,7 +268,7 @@ export default function EditListing() {
               <>
                 <div>
                   <Label>Street Address</Label>
-                  <Input {...register("address")} className="mt-1.5" />
+                  <Input {...register("address",{onBlur:normalizeAddress})} className="mt-1.5" />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -287,8 +295,11 @@ export default function EditListing() {
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={geocodeAddress} disabled={geocoding} className="gap-2">
                   {geocoding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}
-                  Verify on Map
+                  {geocoding?"Geocoding…":"Verify on Map"}
                 </Button>
+                {!geocoding&&<ManualPoint key={addressKey(watchedValues)} onUse={(lat,lng)=>{setLocationError("");setPoint({lat,lng,key:addressKey(getValues()),display:"Manual coordinates"})}}/>}
+                {locationError&&<p role="alert">{locationError}</p>}
+                {geocodedCoords&&<p role="status">Approximate pin · {geocodedCoords.display}</p>}
               </>
             )}
 

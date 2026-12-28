@@ -1,3 +1,4 @@
+import {purchaseTerms} from "./purchaseTerms";
 import {dealFiles,portalFiles,portalFile} from "./dealFiles";
 import {buyers} from "./buyers";
 import {signingToken,requireSigningLink} from "./leases/signLink";
@@ -705,7 +706,7 @@ const NO_LEASE_DOCUMENT_MESSAGE =
   "Attach the lease document first: create it from a state template or upload your own lease, then send it.";
 
 export const appRouter = router({
-  buyers,dealFiles,
+  buyers,dealFiles,purchaseTerms,
   operations,
   system: systemRouter,
   // Lease document + template system (Phase 2). Distinct from the existing
@@ -1057,6 +1058,8 @@ export const appRouter = router({
         contactName: z.string().optional(),
         contactEmail: z.string().email().optional(),
         contactPhone: z.string().optional(),
+        latitude:z.number().min(-90).max(90).nullable().optional(),
+        longitude:z.number().min(-180).max(180).nullable().optional(),
         address: z.string().optional(),
         city: z.string().optional(),
         state: z.string().optional(),
@@ -1089,6 +1092,7 @@ export const appRouter = router({
         set("contactName", data.contactName);
         set("contactEmail", data.contactEmail);
         set("contactPhone", data.contactPhone);
+        set("latitude",data.latitude);set("longitude",data.longitude);
         set("address", data.address);
         set("city", data.city);
         set("state", data.state);

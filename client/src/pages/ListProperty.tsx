@@ -1,3 +1,5 @@
+import {ManualPoint} from "@/components/ManualPoint";
+import ListingMic from "@/components/ListingMic";
 import { useState, useCallback, useRef } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
@@ -11,7 +13,8 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import Navbar from "@/components/Navbar";
-import { loadMapScript } from "@/components/Map";
+import { lookupPoint } from "@/lib/lookupPoint";
+import {addressKey,addressFields} from "@shared/listingAddress";
 import { toast } from "sonner";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue
@@ -74,7 +77,7 @@ export default function ListProperty() {
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
-  const [geocodedCoords, setGeocodedCoords] = useState<{ lat: number; lng: number } | null>(null);
+
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
   const { data: tierData } = trpc.marketplace.getUserTier.useQuery(undefined, {
@@ -106,7 +109,7 @@ export default function ListProperty() {
     },
   });
 
-  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
+  const { getValues,register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
     defaultValues: {
       propertyType: "apartment",
       bedrooms: "1",
@@ -121,35 +124,31 @@ export default function ListProperty() {
 
   const watchedValues = watch();
 
-  const geocodeAddress = useCallback(async () => {
-    const addr = `${watchedValues.address}, ${watchedValues.city}, ${watchedValues.state} ${watchedValues.zip}`;
-    if (!watchedValues.address || !watchedValues.city) return;
-
-    setGeocoding(true);
-    try {
-      await loadMapScript();
-      if (!window.google?.maps) {
-        toast.error("Map service unavailable. Your listing will still be created.");
-        setGeocoding(false);
-        return;
-      }
-      const geocoder = new google.maps.Geocoder();
-      geocoder.geocode({ address: addr }, (results, status) => {
-        if (status === "OK" && results?.[0]) {
-          const loc = results[0].geometry.location;
-          setGeocodedCoords({ lat: loc.lat(), lng: loc.lng() });
-          toast.success("Address geocoded — your property will appear on the map!");
-        } else {
-          toast.error("Could not geocode address. Your listing will still be created.");
-        }
-        setGeocoding(false);
-      });
-    } catch (err) {
-      console.error("[Geocode] error:", err);
-      toast.error("Could not load map service. Your listing will still be created.");
-      setGeocoding(false);
-    }
-  }, [watchedValues.address, watchedValues.city, watchedValues.state, watchedValues.zip]);
+  const [point,setPoint]=useState<{lat:number;lng:number;key:string;display:string}|null>(null);
+  const geocodedCoords=point?.key===addressKey(watchedValues)?point:null;
+  const [locationError,setLocationError]=useState("");
+  function normalizeAddress(){
+    const input=getValues();
+    const fields=addressFields(input);
+    for(const key of ["address","city","state","zip"] as const)if(input[key]!==fields[key])setValue(key,fields[key],{shouldDirty:true});
+    return fields;
+  }
+  async function geocodeAddress(){
+    if(geocoding)return;
+    const fields=normalizeAddress();
+    if(!fields.address||!fields.city){setLocationError("Provide the street and city, or paste a full US address.");return}
+    setLocationError("");setGeocoding(true);
+    const key=addressKey(fields);
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try{
+      const result=await Promise.race([lookupPoint(fields),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("Timeout")),12000)})]);
+      if(addressKey(getValues())!==key){setLocationError("Address changed. Please verify again.");return}
+      if(!result)throw Error("No match");
+      if(result.zip&&!fields.zip)setValue("zip",result.zip,{shouldDirty:true});
+      setPoint({...result,key:addressKey(getValues())});
+    }catch{setLocationError("Could not match the street. Check the address and ZIP and retry. You can continue without a map pin.")}
+    finally{clearTimeout(timer);setGeocoding(false)}
+  }
 
   const MAX_PHOTOS = 10;
 
@@ -214,10 +213,7 @@ export default function ListProperty() {
       title: data.title,
       description: data.description,
       propertyType: data.propertyType as any,
-      address: data.address,
-      city: data.city,
-      state: data.state,
-      zip: data.zip,
+      ...addressFields(data),
       neighborhood: data.neighborhood,
       latitude: geocodedCoords?.lat,
       longitude: geocodedCoords?.lng,
@@ -363,6 +359,11 @@ export default function ListProperty() {
           ))}
         </div>
 
+        <ListingMic apply={(key,value)=>{
+          if(["address","city","zip","state"].includes(key))setPoint(null);
+          setValue(key,value,{shouldDirty:true,shouldValidate:true});
+          if(key==="propertyType")setValue("isCoLiving",value==="co_living");
+        }}/>
         {/* Form */}
         <form onSubmit={handleSubmit(onSubmit)}>
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8">
@@ -425,7 +426,7 @@ export default function ListProperty() {
                 <h2 className="text-xl font-black text-gray-900">Location</h2>
                 <div>
                   <Label htmlFor="address">Street Address *</Label>
-                  <Input id="address" placeholder="123 Main St" className="mt-1.5" {...register("address", { required: true })} />
+                  <Input id="address" placeholder="123 Main St" className="mt-1.5" {...register("address", { required: true,onBlur:normalizeAddress })} />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -458,15 +459,17 @@ export default function ListProperty() {
                   type="button"
                   variant="outline"
                   onClick={geocodeAddress}
-                  disabled={geocoding || !watchedValues.address || !watchedValues.city}
+                  disabled={geocoding || !watchedValues.address}
                   className="w-full gap-2"
                 >
                   <MapPin className="h-4 w-4" />
                   {geocoding ? "Geocoding..." : geocodedCoords ? "✅ Location found on map!" : "Place on Map (Auto-geocode)"}
                 </Button>
+                {!geocoding&&<ManualPoint key={addressKey(watchedValues)} onUse={(lat,lng)=>{setLocationError("");setPoint({lat,lng,key:addressKey(getValues()),display:"Manual coordinates"})}}/>}
+                {locationError&&<p role="alert" className="text-sm text-red-700">{locationError}</p>}
                 {geocodedCoords && (
                   <p className="text-sm text-emerald-600 text-center">
-                    📍 Coordinates: {geocodedCoords.lat.toFixed(4)}, {geocodedCoords.lng.toFixed(4)}
+                    Approximate pin · {geocodedCoords.display} · {geocodedCoords.lat.toFixed(4)}, {geocodedCoords.lng.toFixed(4)}
                   </p>
                 )}
               </div>

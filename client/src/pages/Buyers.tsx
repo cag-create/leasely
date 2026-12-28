@@ -1,3 +1,4 @@
+import {PrivateTerms} from "./PurchaseTerms";
 import { useState } from "react";
 import { useParams } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -281,6 +282,7 @@ export function BuyerDesk() {
             <section className={box + " break-words"} key={o.code}>
               <h2 className="font-bold text-xl">{o.title}</h2>
               <p>{o.kind}</p>
+              <PrivateTerms code={o.code}/>
               <p className="whitespace-pre-wrap">{o.terms}</p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -290,7 +292,7 @@ export function BuyerDesk() {
                     window.scrollTo(0, 0);
                   }}
                 >
-                  Edit terms
+                  Edit public details
                 </Button>
                 <select
                   aria-label="Listing visibility"
@@ -381,6 +383,7 @@ export function BuyerDesk() {
                   <p>Monthly budget {cash(r.monthly)}</p>
                   <p>Monthly income {cash(r.income)}</p>
                   <p className="whitespace-pre-wrap">{r.proposal}</p>
+                  <PrivateTerms code={o.code} request={r}/>
                   {!r.reviewed && (
                     <Button
                       onClick={() => review.mutate({ id: r.id, code: o.code })}

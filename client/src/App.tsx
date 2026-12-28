@@ -72,6 +72,7 @@ const DealFiles=lazyWithRetry(()=>import("./pages/DealFiles"));
 const ReceiveFile=lazyWithRetry(()=>import("./pages/DealFiles").then(m=>({default:m.ReceiveFile})));
 const BuyMarketplace=lazyWithRetry(()=>import("./pages/BuyMarketplace"));
 const BuyerApplication=lazyWithRetry(()=>import("./pages/Buyers"));
+const PurchaseTerms=lazyWithRetry(()=>import("./pages/PurchaseTerms"));
 const BuyerDesk=lazyWithRetry(()=>import("./pages/Buyers").then(m=>({default:m.BuyerDesk})));
 const PublicApplication   = lazyWithRetry(() => import("./pages/PublicApplication"));
 const ProSetup            = lazyWithRetry(() => import("./pages/ProSetup"));
@@ -152,6 +153,7 @@ function Router() {
         {/* Public */}
         <Route path="/" component={managerSalesOpen ? Home : MobileHome} />
         <Route path="/agreements">{()=><ProGate featureName="Contracts and leases"><DealFiles/></ProGate>}</Route>
+        <Route path="/review-purchase" component={PurchaseTerms}/>
         <Route path="/buyer-document" component={ReceiveFile}/>
         <Route path="/buy/:code" component={BuyerApplication} />
         <Route path="/buyers">{()=><ProGate featureName="Buyer applications"><BuyerDesk/></ProGate>}</Route>
