@@ -94,6 +94,7 @@ export default function VoiceCheck() {
         key={index}
         scope={check.scope}
         prompt={check.phrase}
+        expected={check.expected}
         apply={(key, value) => fill(old => ({ ...old, [key]: value }))}
         onApplied={(values, spoken) => {
           const ok =

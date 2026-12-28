@@ -193,12 +193,70 @@ it("shares main-site links until HTTPS is ready and limits hosted links to valid
 });
 
 it("handles speech-recognizer date boundaries without guessing free text", () => {
-  expect(voice("tenant", "first name Alex last name green move and date March 1st 2027 rent 1600 deposit 2000").values).toEqual({
-    firstName:"Alex", lastName:"green", moveInDate:"2027-03-01", monthlyRent:"1600", securityDeposit:"2000"
+  expect(
+    voice(
+      "tenant",
+      "first name Alex last name green move and date March 1st 2027 rent 1600 deposit 2000"
+    ).values
+  ).toEqual({
+    firstName: "Alex",
+    lastName: "green",
+    moveInDate: "2027-03-01",
+    monthlyRent: "1600",
+    securityDeposit: "2000",
   });
-  expect(voice("lease","tenant name Alex green start date January 1st 2027 and date December 31st 2027 rent 1600 deposit 2000").values).toEqual({
-    tenant_name:"Alex green",lease_start_date:"2027-01-01",lease_end_date:"2027-12-31",monthly_rent:"1600",security_deposit:"2000"
+  expect(
+    voice(
+      "lease",
+      "tenant name Alex green start date January 1st 2027 and date December 31st 2027 rent 1600 deposit 2000"
+    ).values
+  ).toEqual({
+    tenant_name: "Alex green",
+    lease_start_date: "2027-01-01",
+    lease_end_date: "2027-12-31",
+    monthly_rent: "1600",
+    security_deposit: "2000",
   });
-  expect(voice("lease","utilities water and date December 31st 2027").values.lease_end_date).toBeUndefined();
-  expect(voice("work","title kitchen League category plumbing priority high").values.title).toBe("kitchen League");
+  expect(
+    voice("lease", "utilities water and date December 31st 2027").values
+      .lease_end_date
+  ).toBeUndefined();
+  expect(
+    voice("work", "title kitchen League category plumbing priority high").values
+      .title
+  ).toBe("kitchen League");
+});
+
+it("separates the date from Green even when the month is misheard", () => {
+  const transcript =
+    "first name addicts last name green moving date Mark 1st 2027 rent 1600 deposit 2000";
+  const result = voice("tenant", transcript);
+  expect(result.values).toEqual({
+    firstName: "addicts",
+    lastName: "green",
+    monthlyRent: "1600",
+    securityDeposit: "2000",
+  });
+  expect(result.skipped).toEqual(["moveInDate"]);
+  for (const label of [
+    "moving date",
+    "move in date",
+    "moving in date",
+    "move-in date",
+    "move‑in date",
+    "move in day",
+  ]) {
+    const parsed = voice(
+      "tenant",
+      "first name Mark last name Green " + label + " March 1st, 2027"
+    );
+    expect(parsed.values).toEqual({
+      firstName: "Mark",
+      lastName: "Green",
+      moveInDate: "2027-03-01",
+    });
+  }
+  expect(
+    voice("tenant", "last name Green moving date February 30 2027").values
+  ).toEqual({ lastName: "Green" });
 });

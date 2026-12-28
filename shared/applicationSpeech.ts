@@ -291,6 +291,9 @@ export function applicationSpeech(
       aliases.set("deposit", "securityDeposit");
     }
     if (scope === "tenant") {
+      aliases.set("moving date", "moveInDate");
+      aliases.set("moving in date", "moveInDate");
+      aliases.set("move in day", "moveInDate");
       aliases.set("move-in date", "moveInDate");
       aliases.set("move and date", "moveInDate");
       aliases.set("move date", "moveInDate");
@@ -326,6 +329,11 @@ export function applicationSpeech(
         /\b(start date|lease begins)(.{1,42}?\d{4})[,.]?\s+and date\s+(?=[a-z]+\s+\d|\d)/gi,
         "$1$2 end date "
       );
+    }
+    if (scope === "tenant") {
+      text = text
+        .replace(/\bmove[‐‑–—]in date\b/gi, "move in date")
+        .replace(/\s+/g, " ");
     }
     const hits = Array.from(text.matchAll(pattern));
     hits.forEach((hit, i) =>

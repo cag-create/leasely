@@ -40,6 +40,7 @@ export default function ListingMic({
 }
 type CheckProps = {
   prompt?: string;
+  expected?: Record<string, string>;
   onApplied?: (
     values: Record<string, string | number | boolean | undefined>,
     spoken: boolean
@@ -47,6 +48,7 @@ type CheckProps = {
 };
 export function FormMic({
   prompt,
+  expected,
   onApplied,
   scope,
   apply,
@@ -60,6 +62,7 @@ export function FormMic({
       <SpeechPanel
         scope={scope}
         prompt={prompt}
+        expected={expected}
         onApplied={onApplied}
         apply={(key, v) => {
           if (apply) return apply(key, String(v));
@@ -81,6 +84,7 @@ export function FormMic({
 }
 function SpeechPanel({
   prompt,
+  expected,
   onApplied,
   scope,
   apply,
@@ -100,6 +104,11 @@ function SpeechPanel({
     scope === "message" ? "body" : "auto"
   );
   const [text, setText] = useState("");
+  const [corrections, correct] = useState<Record<string, string>>({});
+  function updateText(next: React.SetStateAction<string>) {
+    correct({});
+    setText(next);
+  }
   const [activity, setActivity] = useState("");
   const [live, setLive] = useState(false);
   const [error, setError] = useState("");
@@ -166,7 +175,7 @@ function SpeechPanel({
           if (entry.isFinal) {
             const phrase = entry[0].transcript;
             if (phrase.trim()) heard = true;
-            setText(old => [old, phrase].join(" ").trim());
+            updateText(old => [old, phrase].join(" ").trim());
           }
         }
       };
@@ -225,7 +234,29 @@ function SpeechPanel({
     delete values.state;
     skipped.push("state");
   }
+  Object.assign(values, corrections);
   const keys = Object.keys(values);
+  const unresolved = skipped.filter(k => !Object.hasOwn(corrections, k));
+  const showDate =
+    scope === "tenant" && (mode === "auto" || mode === "moveInDate");
+  const preview = showDate
+    ? Object.keys(labels).filter(k => k === "moveInDate" || keys.includes(k))
+    : keys;
+  const markDate =
+    showDate && !values.moveInDate && skipped.includes("moveInDate")
+      ? applicationSpeech(
+          "tenant",
+          text.replace(
+            /\bmark(?=\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b)/gi,
+            "March"
+          ),
+          mode
+        ).values.moveInDate
+      : undefined;
+  function fix(k: string, value: string) {
+    edited.current = true;
+    correct(old => ({ ...old, [k]: value }));
+  }
   return (
     <section className="mb-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-slate-900 space-y-3">
       <div className="flex flex-wrap gap-3 items-center">
@@ -255,7 +286,7 @@ function SpeechPanel({
             disabled={live}
             onChange={e => {
               setMode(e.target.value);
-              setText("");
+              updateText("");
             }}
           >
             <option value="auto">Multiple fields</option>
@@ -295,34 +326,99 @@ function SpeechPanel({
         value={text}
         onChange={e => {
           edited.current = true;
-          setText(e.target.value);
+          updateText(e.target.value);
         }}
       />
       {text && (
         <>
           <dl className="text-sm">
-            {keys.map(k => (
+            {preview.map(k => (
               <div
                 key={k}
                 className="grid grid-cols-[35%_minmax(0,1fr)] gap-2 py-1"
               >
                 <dt>{labels[k]}</dt>
                 <dd className="font-semibold break-words">
-                  {values[k] === true
-                    ? "Yes"
-                    : values[k] === false
-                      ? "No"
-                      : String(values[k])}
+                  {k === "moveInDate" && !values[k] ? (
+                    <div className="space-y-1">
+                      <p className="text-amber-900">
+                        {unresolved.includes(k)
+                          ? "Date unclear. Confirm before applying."
+                          : "No date heard"}
+                      </p>
+                      {markDate && (
+                        <button
+                          type="button"
+                          disabled={live}
+                          className="text-indigo-800 underline py-2"
+                          onClick={() => fix(k, markDate)}
+                        >
+                          Use March {Number(markDate.slice(-2))},{" "}
+                          {markDate.slice(0, 4)}
+                        </button>
+                      )}
+                      <input
+                        type="date"
+                        aria-label="Move-in date"
+                        className="w-full min-w-0 rounded border bg-white p-2 text-base"
+                        disabled={live}
+                        onChange={e => {
+                          const date = e.target.value;
+                          if (
+                            date &&
+                            applicationSpeech("tenant", date, "moveInDate")
+                              .values.moveInDate
+                          )
+                            fix(k, date);
+                        }}
+                      />
+                    </div>
+                  ) : values[k] === true ? (
+                    "Yes"
+                  ) : values[k] === false ? (
+                    "No"
+                  ) : (
+                    String(values[k])
+                  )}
+                  {expected?.[k] &&
+                    values[k] &&
+                    String(values[k]).toLowerCase() !==
+                      expected[k].toLowerCase() && (
+                      <button
+                        className="block py-2 text-indigo-800 underline"
+                        type="button"
+                        disabled={live}
+                        onClick={() => fix(k, expected[k])}
+                      >
+                        Use sample value “{expected[k]}”
+                      </button>
+                    )}
                 </dd>
               </div>
             ))}
           </dl>
-          {(!keys.length || skipped.length > 0) && (
+          {(!keys.length || unresolved.length > 0) && (
             <p className="text-sm text-amber-900">
-              {skipped.length
+              {unresolved.length
                 ? "Check skipped fields — " +
-                  skipped.map(k => labels[k]).join(", ")
+                  unresolved.map(k => labels[k]).join(", ")
                 : "Say field names first or choose a single field."}
+            </p>
+          )}
+          {Object.keys(corrections).length > 0 && (
+            <p className="text-sm">
+              Corrections applied to this preview. Editing the transcript resets
+              them.
+              {expected
+                ? " A corrected draft won’t count as a voice match."
+                : ""}{" "}
+              <button
+                type="button"
+                className="underline"
+                onClick={() => correct({})}
+              >
+                Undo corrections
+              </button>
             </p>
           )}
           <p className="text-xs">
@@ -332,11 +428,15 @@ function SpeechPanel({
           <div className="flex gap-3 flex-wrap">
             <Button
               type="button"
-              disabled={live || !keys.length}
+              disabled={
+                live ||
+                !keys.length ||
+                (showDate && unresolved.includes("moveInDate"))
+              }
               onClick={() => {
-                onApplied?.(values, !edited.current && !skipped.length);
+                onApplied?.(values, !edited.current && !unresolved.length);
                 keys.forEach(k => apply(k, values[k]!));
-                setText("");
+                updateText("");
                 toast.success(
                   scope ? "Updated draft" : "Updated listing draft"
                 );
@@ -348,7 +448,7 @@ function SpeechPanel({
               type="button"
               variant="outline"
               disabled={live}
-              onClick={() => setText("")}
+              onClick={() => updateText("")}
             >
               Clear
             </Button>
