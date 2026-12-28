@@ -48,7 +48,7 @@ const RENTER_TABS: Tab[] = [
 
 const SHELL_CSS = `
   /* Store rules: no Pro purchase entry points inside the apps. */
-  a[href="/pricing"], a[href="/pro"], a[href^="/pro-setup"], a[href^="/pricing?"] { display: none !important; }
+  a[href="/pricing"], a[href^="/pro-setup"], a[href^="/pricing?"] { display: none !important; }
   html.kc-native { -webkit-tap-highlight-color: transparent; }
   html.kc-native body { overscroll-behavior-y: none; }
   html.kc-native body.kc-has-tabbar { padding-bottom: calc(64px + max(env(safe-area-inset-bottom), var(--safe-area-inset-bottom, 0px))); }

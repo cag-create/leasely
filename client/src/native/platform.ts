@@ -36,7 +36,7 @@ export function canSellProHere(): boolean {
 }
 
 /** Routes that sell Pro. The native shell redirects away from them. */
-export const PURCHASE_ROUTES = ["/pricing", "/pro", "/pro-setup"];
+export const PURCHASE_ROUTES = ["/pricing", "/pro-setup"];
 
 export const TENANT_TOKEN_KEY = "leasely_tenant_token";
 

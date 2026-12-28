@@ -44,7 +44,7 @@ export const siteInput = siteFields
     s => !s.published || s.authorized,
     "Confirm your authority and check the payment destination before publishing."
   );
-export const portalUrl = (slug: string) =>
-  import.meta.env?.VITE_PORTAL_HOSTS === "1"
-    ? "https://" + slug + ".keycove.net"
-    : "https://keycove.net/portal/" + slug;
+export const portalUrl = (slug: string, ready = false) =>
+  ready && (managerSlug.safeParse(slug).success || hoaSlug.safeParse(slug).success)
+    ? "https://" + slug.trim().toLowerCase() + ".keycove.net"
+    : "https://keycove.net/portal/" + encodeURIComponent(slug);

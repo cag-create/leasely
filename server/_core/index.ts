@@ -270,6 +270,25 @@ async function startServer() {
   // Health check for Railway (basic — used by Railway's healthcheck)
   // Includes commit SHA so deploy.yml can verify the NEW build is live (not stale).
   registerOwnerStripe(app);
+  // Only advertise wildcard URLs after a TLS-verified request reaches this build.
+  let nextHostCheck = 0;
+  let hostsReady = Promise.resolve(false);
+  app.get("/api/portal-hosts", async (_req, res) => {
+    const commit = process.env.RAILWAY_GIT_COMMIT_SHA;
+    if (commit && Date.now() >= nextHostCheck) {
+      nextHostCheck = Date.now() + 300000;
+      hostsReady = fetch("https://portal-check.keycove.net/api/health", {
+        signal: AbortSignal.timeout(4000),
+        redirect: "error",
+      }).then(async response => {
+        if (!response.ok) return false;
+        const health = await response.json();
+        return health.status === "ok" && health.commit === commit;
+      }).catch(() => false);
+    }
+    res.set("Cache-Control", "no-store").json({ready: await hostsReady});
+  });
+
   app.get("/api/health", (_req, res) => {
     res.json({
       status: "ok",

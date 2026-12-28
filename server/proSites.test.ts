@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { sites } from "./hoa/sites";
-import { siteInput, managerSlug, liveLink } from "../shared/sites";
+import { siteInput, managerSlug, liveLink, portalUrl } from "../shared/sites";
 import { applicationSpeech as voice } from "../shared/applicationSpeech";
 import {
   createListing,
@@ -182,3 +182,12 @@ it.runIf(fixture)(
   },
   20000
 );
+
+it("shares main-site links until HTTPS is ready and limits hosted links to valid names", () => {
+  expect(portalUrl("pine")).toBe("https://keycove.net/portal/pine");
+  expect(portalUrl("pine", true)).toBe("https://pine.keycove.net");
+  expect(portalUrl("hoa-pine", true)).toBe("https://hoa-pine.keycove.net");
+  for (const slug of ["admin", "example.net", "bad/name", "user@evil.test"]) {
+    expect(new URL(portalUrl(slug, true)).hostname).toBe("keycove.net");
+  }
+});

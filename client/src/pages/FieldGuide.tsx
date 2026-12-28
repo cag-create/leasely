@@ -68,6 +68,12 @@ const free: Lesson[] = [
     "In Maintenance, enter a title, category, priority and description. Add photos if appropriate, review and submit. For immediate danger use local emergency services.",
   ],
   [
+    "Recover your login and get support",
+    "/forgot-password",
+    "Enter the email used for your listing. Check that inbox and spam folder for the reset link. Use the most recent link to set a new password.",
+    "Sign back in and check My listings. If the property is missing, check which account you used before creating another listing. Contact support with the listing address and any error message.",
+  ],
+  [
     "Choose the right access",
     "/pro",
     "Free accounts support browsing, applications and one active public rental listing. Your free listing stays available without buying Pro.",
@@ -88,6 +94,12 @@ const pro: Lesson[] = [
     "Enter a public business name and a unique site name using lowercase letters, digits or hyphens. Avoid reserved names.",
     "Check your account contact email and public listings. Choose Publish my site and open Visit site. Copy the displayed address for sharing.",
     "Active rentals and public purchase offers appear automatically. Link-only listings and private property records are excluded. Manage your logo and brand color in Dashboard.",
+  ],
+  [
+    "Compare local rent before pricing a listing",
+    "/dashboard",
+    "Find the rent rate search on the dashboard. Enter the property’s city and state and run the search.",
+    "Compare the median with similar available homes. Check unit size, condition and included utilities before setting rent in My Listings.",
   ],
   [
     "Import a portfolio",
@@ -249,7 +261,7 @@ const pro: Lesson[] = [
 export default function FieldGuide() {
   const paid = window.location.pathname === "/pro-guide";
   const [text, setText] = useState("");
-  const lessons = paid ? pro : free;
+  const lessons = paid ? [...pro, ...free] : free;
   const results = lessons.filter(x =>
     x.join(" ").toLowerCase().includes(text.trim().toLowerCase())
   );

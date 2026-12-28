@@ -1,3 +1,4 @@
+import { usePortalUrl } from "@/usePortalUrl";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ const INDUSTRIES = [
 ];
 
 export default function PortalSetup() {
+  const portalUrl = usePortalUrl();
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const [step, setStep] = useState(0);
@@ -228,7 +230,7 @@ export default function PortalSetup() {
                     <Globe className="h-4 w-4 shrink-0" />
                     <div className="text-left">
                       <div>Keycove subdomain</div>
-                      <div className={`text-xs ${domainMode === "leasely" ? "text-[#4F46E5]/70" : "text-white/30"}`}>keycove.net/portal/yourname · free</div>
+                      <div className={`text-xs ${domainMode === "leasely" ? "text-[#4F46E5]/70" : "text-white/30"}`}>{portalUrl("yourname")} · included</div>
                     </div>
                   </button>
                   <button
@@ -261,7 +263,7 @@ export default function PortalSetup() {
                     </div>
                     {cleanSubdomain && (
                       <p className="text-xs text-[#4F46E5] mt-1.5">
-                        Your portal: <span className="font-mono">keycove.net/portal/{cleanSubdomain}</span>
+                        Your portal: <span className="font-mono">{portalUrl(cleanSubdomain||"yourname")}</span>
                       </p>
                     )}
                   </>
@@ -489,7 +491,7 @@ export default function PortalSetup() {
                 "We email you when it's live",
                 domainMode === "custom" && customDomain
                   ? `It goes live on ${customDomain} once your CNAME points to portal.keycove.net`
-                  : `It lives at keycove.net/portal/${cleanSubdomain || "yourname"} — free, no renewals`,
+                  : `It lives at ${portalUrl(cleanSubdomain || "yourname")} with Pro`,
                 "Your listings, applications and rent payments show on it automatically",
               ].map((f, i) => (
                 <div key={i} className="flex items-start gap-2 mb-1.5">
@@ -568,7 +570,7 @@ export default function PortalSetup() {
                 <Button
                   variant="outline"
                   className="w-full border-white/10 text-white/70 hover:text-white hover:bg-white/5"
-                  onClick={() => window.open(`${window.location.origin}/portal/${(user as any).portalSubdomain}`, "_blank")}
+                  onClick={() => window.open(portalUrl((user as any).portalSubdomain), "_blank")}
                 >
                   <Globe className="mr-2 h-4 w-4" />
                   View My Portal

@@ -1,3 +1,5 @@
+import { usePortalUrl } from "@/usePortalUrl";
+import {isNativeApp} from "@/native/platform";
 import { useState } from "react";
 import {
   ArrowUpRight,
@@ -17,7 +19,7 @@ import Navbar from "@/components/Navbar";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
-import { managerSlug, portalUrl } from "@shared/sites";
+import { managerSlug } from "@shared/sites";
 import { toast } from "sonner";
 const cards = [
   [
@@ -94,6 +96,7 @@ const cards = [
   ],
 ] as const;
 function Branding({ initial, name }: { initial: string; name: string }) {
+  const portalUrl = usePortalUrl();
   const [slug, setSlug] = useState(initial),
     [brand, setBrand] = useState(name);
   const utils = trpc.useUtils();
@@ -292,7 +295,7 @@ function Page({ home = false }: { home?: boolean }) {
                   Explore Pro Portal
                 </a>
               ) : (
-                !loading && (
+                !loading && !isNativeApp() && (
                   <p className="text-sm text-slate-600">
                     Access is currently by invitation. New paid subscriptions
                     are paused.{" "}

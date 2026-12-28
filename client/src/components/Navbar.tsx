@@ -145,10 +145,12 @@ export default function Navbar() {
     location === path || (path !== "/" && location.startsWith(path));
 
   // Logged-in users land in their app (dashboard/browse), not the marketing site.
+  const managerHome = isPro || isAdmin ? "/dashboard" : "/my-listings";
+  const managerLabel = isPro || isAdmin ? "Dashboard" : "My listings";
   const logoHref = !isAuthenticated
     ? "/"
     : isLandlord
-      ? "/dashboard"
+      ? managerHome
       : isRenter
         ? "/marketplace"
         : "/";
@@ -201,7 +203,7 @@ export default function Navbar() {
 
               {isLandlord && (
                 <>
-                  <NavLink href="/dashboard"><span className="flex items-center gap-1.5"><LayoutDashboard className="h-3.5 w-3.5" />Dashboard</span></NavLink>
+                  <NavLink href={managerHome}><span className="flex items-center gap-1.5"><LayoutDashboard className="h-3.5 w-3.5" />{managerLabel}</span></NavLink>
                   <NavLink href="/list-property"><span className="flex items-center gap-1.5"><PlusCircle className="h-3.5 w-3.5" />List Property</span></NavLink>
                 </>
               )}
@@ -306,8 +308,8 @@ export default function Navbar() {
                       {isLandlord && (
                         <>
                           <DropdownMenuItem asChild>
-                            <Link href="/dashboard" className="flex items-center gap-2.5 cursor-pointer text-sm">
-                              <LayoutDashboard className="h-4 w-4 text-muted-foreground" /> Dashboard
+                            <Link href={managerHome} className="flex items-center gap-2.5 cursor-pointer text-sm">
+                              <LayoutDashboard className="h-4 w-4 text-muted-foreground" /> {managerLabel}
                             </Link>
                           </DropdownMenuItem>
                           <DropdownMenuItem asChild>
@@ -395,7 +397,7 @@ export default function Navbar() {
               { href: "/my-applications", label: "My applications", icon: <LayoutDashboard className="h-4 w-4" /> },
               ...(isRenter ? [{ href: "/saved", label: "Saved Listings", icon: <Heart className="h-4 w-4" /> }] : []),
               ...(isLandlord ? [
-                { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },
+                { href: managerHome, label: managerLabel, icon: <LayoutDashboard className="h-4 w-4" /> },
                 { href: "/list-property", label: "List Property", icon: <PlusCircle className="h-4 w-4" /> },
                 ...(isPro ? [
                   { href: "/complexes", label: "Apartment Complexes", icon: <Building2 className="h-4 w-4" /> },

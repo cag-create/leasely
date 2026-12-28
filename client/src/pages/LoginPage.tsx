@@ -64,14 +64,15 @@ export default function LoginPage() {
       // of the dashboard. Only allow same-origin relative paths (must start with
       // a single "/") to avoid open-redirects.
       const nextParam = new URLSearchParams(window.location.search).get("next");
-      const safeNext = nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+      const safeNext = nextParam && /^\/(?![\/\\])/.test(nextParam)
         ? nextParam
         : null;
       if (safeNext) {
         navigate(safeNext);
       } else if (data?.role === "admin" || data?.accountType) {
-        // Admins and users who already chose an account type go straight to dashboard.
-        navigate("/dashboard");
+        const profile = await utils.auth.me.fetch().catch(() => null);
+        navigate(data.role === "admin" || profile?.tier === "paid" ? "/pro"
+          : data.accountType === "renter" ? "/marketplace" : "/my-listings");
       } else {
         // New users who haven't picked renter/landlord yet go to onboarding.
         navigate("/onboarding");

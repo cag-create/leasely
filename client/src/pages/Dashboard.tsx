@@ -1,3 +1,4 @@
+import { usePortalUrl } from "@/usePortalUrl";
 import { RentalDesk } from "@/components/RentalDesk";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
@@ -187,6 +188,7 @@ function LockedFeatureCard({ icon: Icon, title, desc }: { icon: any; title: stri
 }
 
 export default function Dashboard() {
+  const portalUrl = usePortalUrl();
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
 
@@ -799,10 +801,10 @@ export default function Dashboard() {
                   <p className="text-xs text-gray-500 mb-1">Your portal URL</p>
                   <div className="flex items-center gap-2">
                     <code className="text-sm font-mono text-gray-800 flex-1 truncate">
-                      keycove.net/portal/{portalSubdomain}
+                      {portalUrl(portalSubdomain)}
                     </code>
                     <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => {
-                      navigator.clipboard.writeText(`https://keycove.net/portal/${portalSubdomain}`);
+                      navigator.clipboard.writeText(portalUrl(portalSubdomain));
                       toast.success("URL copied!");
                     }}>
                       <Copy className="h-3.5 w-3.5" />
@@ -810,11 +812,11 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <p className="text-xs text-gray-500 mb-4">Share this URL on Google, social media, or business cards. It shows your brand, logo, and all active listings.</p>
-                <Link href={`/portal/${portalSubdomain}`}>
+                <a href={portalUrl(portalSubdomain)}>
                   <Button variant="outline" size="sm" className="w-full gap-2 font-bold">
                     <ExternalLink className="h-3.5 w-3.5" /> Preview Your Portal
                   </Button>
-                </Link>
+                </a>
               </div>
             )}
 

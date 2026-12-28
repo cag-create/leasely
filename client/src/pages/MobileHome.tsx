@@ -21,8 +21,9 @@ export default function MobileHome() {
     if (user) {
       if (roles.isLoading) return;
       const accountType = (user as { accountType?: string | null }).accountType;
-      if (user.role === "admin" || accountType === "landlord" || roles.data?.isPropertyManager) navigate("/dashboard", { replace: true });
-      else if (accountType === "renter") navigate("/tenant/login", { replace: true });
+      if (user.role === "admin" || user.tier==="paid" || roles.data?.isPropertyManager) navigate("/pro", { replace: true });
+      else if(accountType==="landlord")navigate("/my-listings",{replace:true});
+      else if (accountType === "renter") navigate(hasTenantSession()?"/tenant/dashboard":"/marketplace", { replace: true });
       else navigate("/onboarding", { replace: true });
       return;
     }
@@ -38,7 +39,10 @@ export default function MobileHome() {
   }
 
   const choices = [
-    { href: "/tenant/login", icon: KeyRound, title: "Pay rent", desc: "Sign in with your invited email to pay Red Rock Property Group or request repairs." },
+    { href: "/list-property", icon: Building2, title: "List for free", desc: "Publish one public rental listing" },
+    { href: "/marketplace/buy", icon: Search, title: "Buy a home", desc: "Explore homes and creative financing" },
+    { href: "/my-applications", icon: KeyRound, title: "My applications", desc: "Review applications and send messages" },
+    { href: "/tenant/login", icon: KeyRound, title: "Pay rent", desc: "Use your invited email to view payments and request repairs." },
     { href: "/login", icon: Building2, title: "Manager sign in", desc: "Manage rentals, leases and payments" },
   ];
 
@@ -47,7 +51,7 @@ export default function MobileHome() {
       <div className="bg-[#0F1F4B] px-6 pt-10 pb-12 text-center rounded-b-[28px]">
         <img src={LOGO_URL} alt="Keycove" className="h-16 mx-auto mb-4" style={{ filter: "brightness(0) invert(1)" }} />
         <h1 className="text-white text-2xl font-bold leading-tight">Keycove</h1>
-        <p className="text-indigo-200 text-sm mt-2">Tenant portal · Red Rock Property Group</p>
+        <p className="text-indigo-200 text-sm mt-2">AI-powered real estate marketplace · Find, rent, buy and manage property.</p>
       </div>
 
       <div className="px-5 -mt-6 space-y-3 flex-1 w-full max-w-xl mx-auto">
@@ -72,7 +76,7 @@ export default function MobileHome() {
       <div className="text-center text-xs text-slate-400 pb-8 space-x-4">
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
-        <Link href="/support">Help</Link>
+        <Link href="/how-to-use">Free guide</Link><Link href="/pro-guide">Pro guide</Link><Link href="/support">Help</Link>
       </div>
     </div>
   );

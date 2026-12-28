@@ -1,8 +1,9 @@
+import { usePortalUrl } from "@/usePortalUrl";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { FormMic } from "@/components/ListingMic";
-import { Site, siteInput, portalUrl, liveLink } from "@shared/sites";
+import { Site, siteInput, liveLink } from "@shared/sites";
 import { toast } from "sonner";
 import { Landmark, ExternalLink } from "lucide-react";
 const blank: Site = {
@@ -102,6 +103,7 @@ export function AssociationPublic({ slug }: { slug: string }) {
   );
 }
 export function SiteDesk() {
+  const portalUrl = usePortalUrl();
   const q = trpc.sites.mine.useQuery(undefined, { retry: false });
   const [site, set] = useState<Site | null>(null),
     [existing, setExisting] = useState(false),

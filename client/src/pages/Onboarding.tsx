@@ -127,7 +127,7 @@ export default function Onboarding() {
               List properties, screen tenants with AI, and manage your rental portfolio from one place.
             </p>
             <div className="mt-4 space-y-1.5">
-              {["1 free listing on marketplace", "Views & saves analytics", "Upgrade for branded portal", "AI fraud detection (Pro)"].map((f, i) => (
+              {["1 free listing on marketplace", "Views & saves analytics", "Upgrade for branded portal", "AI application summaries (Pro)"].map((f, i) => (
                 <div key={f} className="flex items-center gap-2 text-xs text-gray-500">
                   <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${i < 2 ? "text-emerald-500" : "text-gray-300"}`} />
                   <span className={i >= 2 ? "text-gray-400" : ""}>{f}</span>
