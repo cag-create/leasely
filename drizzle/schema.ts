@@ -1742,3 +1742,14 @@ export const pushDevices = mysqlTable("push_devices", {
 }));
 export type PushDevice = typeof pushDevices.$inferSelect;
 export type InsertPushDevice = typeof pushDevices.$inferInsert;
+
+export const buyerOffers=mysqlTable("buyer_offers",{
+ code:varchar("code",{length:40}).primaryKey(),owner:int("owner").notNull(),title:varchar("title",{length:180}).notNull(),
+ kind:varchar("kind",{length:32}).notNull(),terms:text("terms").notNull(),visibility:varchar("visibility",{length:12}).notNull().default("link"),created:timestamp("created").notNull().defaultNow()
+});
+export const buyerRequests=mysqlTable("buyer_requests",{
+ id:int("id").autoincrement().primaryKey(),offer:varchar("offer",{length:40}).notNull(),name:varchar("name",{length:160}).notNull(),email:varchar("email",{length:320}).notNull(),
+ address:varchar("address",{length:300}).notNull(),phone:varchar("phone",{length:40}).notNull(),
+ down:decimal("down",{precision:13,scale:2}).notNull(),monthly:decimal("monthly",{precision:13,scale:2}).notNull(),income:decimal("income",{precision:13,scale:2}).notNull(),
+ proposal:text("proposal").notNull(),reviewed:tinyint("reviewed").notNull().default(0),created:timestamp("created").notNull().defaultNow()
+});

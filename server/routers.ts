@@ -1,3 +1,4 @@
+import {buyers} from "./buyers";
 import {signingToken,requireSigningLink} from "./leases/signLink";
 import {deriveEndDate,termMonths} from "./leases/states/compute";
 import {reviewSubmission} from "./applicationReview";
@@ -703,6 +704,7 @@ const NO_LEASE_DOCUMENT_MESSAGE =
   "Attach the lease document first: create it from a state template or upload your own lease, then send it.";
 
 export const appRouter = router({
+  buyers,
   operations,
   system: systemRouter,
   // Lease document + template system (Phase 2). Distinct from the existing

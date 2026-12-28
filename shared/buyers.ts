@@ -1,0 +1,30 @@
+import { z } from "zod";
+export const structures = [
+  "Wrap financing",
+  "Homestead purchase",
+  "Seller financing",
+  "Lease option",
+  "Other creative financing",
+] as const;
+export const offerFields = z.object({
+  title: z.string().trim().min(3).max(180),
+  kind: z.enum(structures),
+  terms: z.string().trim().max(3000),
+});
+const money = z
+  .string()
+  .trim()
+  .regex(
+    /^\d{1,11}(\.\d{1,2})?$/,
+    "Enter a dollar amount with up to two decimal places."
+  );
+export const buyerFields = z.object({
+  name: z.string().trim().min(2).max(160),
+  address: z.string().trim().min(4).max(300),
+  email: z.string().trim().email().max(320),
+  phone: z.string().trim().max(40),
+  down: money,
+  monthly: money,
+  income: money,
+  proposal: z.string().trim().max(2000),
+});

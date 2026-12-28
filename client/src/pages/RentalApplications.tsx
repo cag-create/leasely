@@ -135,6 +135,7 @@ export default function RentalApplications() {
           </Button>
         </div>
 
+        <Button asChild variant="outline"><a href="/buyers">Buyer applications &amp; creative financing</a></Button>
         {/* Tabs */}
         <div className="grid grid-cols-2 gap-1 p-1 bg-muted rounded-xl sm:w-fit">
           {[
