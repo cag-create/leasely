@@ -28,3 +28,18 @@ export const buyerFields = z.object({
   income: money,
   proposal: z.string().trim().max(2000),
 });
+
+export const agreementText =
+  "I agree in principle to the purchase terms shown above and want to continue with this property.";
+export function offerSnapshot(o: {
+  title: string;
+  kind: string;
+  terms: string;
+}) {
+  return JSON.stringify({
+    title: o.title,
+    kind: o.kind,
+    terms: o.terms,
+    statement: agreementText,
+  });
+}

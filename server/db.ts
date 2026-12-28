@@ -333,6 +333,7 @@ export async function getMapListings() {
     id: marketplaceListings.id,
     title: marketplaceListings.title,
     propertyType: marketplaceListings.propertyType,
+    zip: marketplaceListings.zip,
     city: marketplaceListings.city,
     state: marketplaceListings.state,
     monthlyRent: marketplaceListings.monthlyRent,

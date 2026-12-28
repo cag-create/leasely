@@ -1,3 +1,4 @@
+import {censusLookup} from "./census";
 import {purchaseTerms} from "./purchaseTerms";
 import {dealFiles,portalFiles,portalFile} from "./dealFiles";
 import {buyers} from "./buyers";
@@ -800,6 +801,7 @@ export const appRouter = router({
   // ─── Marketplace: Public ──────────────────────────────────────────────────
 
   marketplace: router({
+    censusLookup,
 
     /** Browse listings with filters */
     getListings: publicProcedure

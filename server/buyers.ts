@@ -1,10 +1,11 @@
+import {knownPoint} from "./census";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { and, eq, desc, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buyerOffers as o, buyerRequests as r } from "../drizzle/schema";
-import { buyerFields, offerFields } from "../shared/buyers";
+import { offerSnapshot, buyerFields, offerFields } from "../shared/buyers";
 import { getDb, getUserById, getUserSubscription } from "./db";
 import { sendEmail } from "./_core/email";
 import { throttle } from "./portalAccess";
@@ -52,25 +53,22 @@ export const buyers = router({
       .from(o)
       .where(and(eq(o.code, input), inArray(o.visibility, ["link", "public"])));
     if (!offer) throw new TRPCError({ code: "NOT_FOUND" });
-    return offer;
+    return {...offer,point:knownPoint({address:offer.title})};
   }),
   submit: publicProcedure
-    .input(buyerFields.extend({ offer: code, consent: z.literal(true) }))
+    .input(buyerFields.extend({ offer: code, consent: z.literal(true),accepted:z.literal(true).optional(),snapshot:z.string().max(8000).optional() }))
     .mutation(async ({ ctx, input }) => {
       throttle("buy:" + ctx.req.ip, 12);
       const db = await database();
-      const [offer] = await db
-        .select()
-        .from(o)
-        .where(
-          and(
-            eq(o.code, input.offer),
-            inArray(o.visibility, ["link", "public"])
-          )
-        );
-      if (!offer) throw new TRPCError({ code: "NOT_FOUND" });
-      const { consent, ...values } = input;
-      await db.insert(r).values(values);
+      const offer=await db.transaction(async tx=>{
+        const [listing]=await tx.select().from(o).where(and(eq(o.code,input.offer),inArray(o.visibility,["link","public"]))).for("update");
+        if(!listing)throw new TRPCError({code:"NOT_FOUND"});
+        const {consent,accepted,snapshot,...values}=input;
+        const expected=listing.terms.trim()?offerSnapshot(listing):undefined;
+        if(snapshot!==expected || (expected&&!accepted))throw new TRPCError({code:"CONFLICT",message:"Review the current purchase terms and confirm your agreement before submitting."});
+        await tx.insert(r).values({...values,acceptedTerms:expected??null,acceptedAt:expected?new Date():null});
+        return listing;
+      });
       try {
         const owner = await getUserById(offer.owner);
         if (owner?.email)
@@ -78,7 +76,7 @@ export const buyers = router({
             to: owner.email,
             subject: "New Keycove buyer application",
             html:
-              "<p>A buyer submitted an application for " +
+              (offer.terms.trim()?"<p>The buyer agreed in principle to the displayed terms.</p>":"")+"<p>A buyer submitted an application for " +
               escapeText(offer.title) +
               ".</p><a href='" +
               origin +

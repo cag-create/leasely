@@ -30,8 +30,6 @@ export default function ListingDetail() {
   // Lightbox: open + which photo to start on. -1 means closed.
   const [lightboxIdx, setLightboxIdx] = useState<number>(-1);
   const [saved, setSaved] = useState(false);
-  const [mapReady, setMapReady] = useState(false);
-  const [mapInstance, setMapInstance] = useState<google.maps.Map | null>(null);
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactMsg, setContactMsg] = useState("");
@@ -49,33 +47,6 @@ export default function ListingDetail() {
     onSuccess: () => { setMsgSent(true); toast.success("Message sent!"); },
     onError: () => toast.error("Failed to send. Please try again."),
   });
-
-  const handleMapReady = useCallback((map: google.maps.Map) => {
-    setMapInstance(map);
-    setMapReady(true);
-  }, []);
-
-  // Place marker when map and listing are both ready
-  if (mapReady && mapInstance && listing?.latitude && listing?.longitude) {
-    const pos = { lat: listing.latitude, lng: listing.longitude };
-    mapInstance.setCenter(pos);
-    mapInstance.setZoom(15);
-    new google.maps.Marker({
-      position: pos,
-      map: mapInstance,
-      title: listing.title,
-      icon: {
-        url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`
-          <svg xmlns="http://www.w3.org/2000/svg" width="80" height="30">
-            <rect rx="15" ry="15" width="80" height="30" fill="${BRAND}" stroke="white" stroke-width="2"/>
-            <text x="40" y="20" text-anchor="middle" fill="white" font-size="12" font-weight="bold" font-family="Arial">${formatRent(listing.monthlyRent).replace(".00","")}</text>
-          </svg>
-        `)}`,
-        scaledSize: new google.maps.Size(80, 30),
-        anchor: new google.maps.Point(40, 15),
-      },
-    });
-  }
 
   const handleSave = () => {
     if (!isAuthenticated) { window.location.href = getLoginUrl(); return; }
@@ -282,7 +253,7 @@ export default function ListingDetail() {
               </div>
               <div className="h-64">
                 {listing.latitude && listing.longitude ? (
-                  <MapView onMapReady={handleMapReady} className="w-full h-full" />
+                  <MapView pins={[{lat:listing.latitude,lng:listing.longitude,label:formatRent(listing.monthlyRent)}]} className="w-full h-full" />
                 ) : (
                   <div className="h-full flex items-center justify-center bg-gray-50">
                     <div className="text-center text-gray-400">

@@ -1,157 +1,84 @@
-/**
- * GOOGLE MAPS FRONTEND INTEGRATION - ESSENTIAL GUIDE
- *
- * USAGE FROM PARENT COMPONENT:
- * ======
- *
- * const mapRef = useRef<google.maps.Map | null>(null);
- *
- * <MapView
- *   initialCenter={{ lat: 40.7128, lng: -74.0060 }}
- *   initialZoom={15}
- *   onMapReady={(map) => {
- *     mapRef.current = map; // Store to control map from parent anytime, google map itself is in charge of the re-rendering, not react state.
- * </MapView>
- *
- * ======
- * Available Libraries and Core Features:
- * -------------------------------
- * 📍 MARKER (from `marker` library)
- * - Attaches to map using { map, position }
- * new google.maps.marker.AdvancedMarkerElement({
- *   map,
- *   position: { lat: 37.7749, lng: -122.4194 },
- *   title: "San Francisco",
- * });
- *
- * -------------------------------
- * 🏢 PLACES (from `places` library)
- * - Does not attach directly to map; use data with your map manually.
- * const place = new google.maps.places.Place({ id: PLACE_ID });
- * await place.fetchFields({ fields: ["displayName", "location"] });
- * map.setCenter(place.location);
- * new google.maps.marker.AdvancedMarkerElement({ map, position: place.location });
- *
- * -------------------------------
- * 🧭 GEOCODER (from `geocoding` library)
- * - Standalone service; manually apply results to map.
- * const geocoder = new google.maps.Geocoder();
- * geocoder.geocode({ address: "New York" }, (results, status) => {
- *   if (status === "OK" && results[0]) {
- *     map.setCenter(results[0].geometry.location);
- *     new google.maps.marker.AdvancedMarkerElement({
- *       map,
- *       position: results[0].geometry.location,
- *     });
- *   }
- * });
- *
- * -------------------------------
- * 📐 GEOMETRY (from `geometry` library)
- * - Pure utility functions; not attached to map.
- * const dist = google.maps.geometry.spherical.computeDistanceBetween(p1, p2);
- *
- * -------------------------------
- * 🛣️ ROUTES (from `routes` library)
- * - Combines DirectionsService (standalone) + DirectionsRenderer (map-attached)
- * const directionsService = new google.maps.DirectionsService();
- * const directionsRenderer = new google.maps.DirectionsRenderer({ map });
- * directionsService.route(
- *   { origin, destination, travelMode: "DRIVING" },
- *   (res, status) => status === "OK" && directionsRenderer.setDirections(res)
- * );
- *
- * -------------------------------
- * 🌦️ MAP LAYERS (attach directly to map)
- * - new google.maps.TrafficLayer().setMap(map);
- * - new google.maps.TransitLayer().setMap(map);
- * - new google.maps.BicyclingLayer().setMap(map);
- *
- * -------------------------------
- * ✅ SUMMARY
- * - “map-attached” → AdvancedMarkerElement, DirectionsRenderer, Layers.
- * - “standalone” → Geocoder, DirectionsService, DistanceMatrixService, ElevationService.
- * - “data-only” → Place, Geometry utilities.
- */
-
-/// <reference types="@types/google.maps" />
-
-import { useEffect, useRef } from "react";
-import { usePersistFn } from "@/hooks/usePersistFn";
-import { cn } from "@/lib/utils";
-
-declare global {
-  interface Window {
-    google?: typeof google;
-  }
-}
-
-// Use VITE_GOOGLE_MAPS_API_KEY for Railway / standalone deployment
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
-
-export function loadMapScript() {
-  // Idempotent: if Google Maps is already on window, resolve immediately.
-  if (typeof window !== "undefined" && window.google?.maps) {
-    return Promise.resolve(null);
-  }
-  return new Promise((resolve,reject) => {
-    const timeout=setTimeout(()=>reject(new Error("Map timed out")),7000);
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&v=weekly&libraries=marker,places,geocoding,geometry`;
-    script.async = true;
-    script.crossOrigin = "anonymous";
-    script.onload = () => {
-      clearTimeout(timeout);resolve(null);
-      script.remove(); // Clean up immediately
-    };
-    script.onerror = () => {
-      clearTimeout(timeout);reject(new Error("Map unavailable"));
-    };
-    document.head.appendChild(script);
-  });
-}
-
-interface MapViewProps {
-  className?: string;
-  initialCenter?: google.maps.LatLngLiteral;
-  initialZoom?: number;
-  onMapReady?: (map: google.maps.Map) => void;
-}
-
+import { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+type Pin = { lat: number; lng: number; label: string; id?: number };
 export function MapView({
+  pins,
   className,
-  initialCenter = { lat: 37.7749, lng: -122.4194 },
-  initialZoom = 12,
-  onMapReady,
-}: MapViewProps) {
-  const mapContainer = useRef<HTMLDivElement>(null);
-  const map = useRef<google.maps.Map | null>(null);
-
-  const init = usePersistFn(async () => {
-    try{await loadMapScript()}catch{if(mapContainer.current)mapContainer.current.textContent="Map unavailable. Retry or use the list view.";return}
-    if (!mapContainer.current) {
-      console.error("Map container not found");
-      return;
-    }
-    map.current = new window.google.maps.Map(mapContainer.current, {
-      zoom: initialZoom,
-      center: initialCenter,
-      mapTypeControl: true,
-      fullscreenControl: true,
-      zoomControl: true,
-      streetViewControl: true,
-      mapId: "DEMO_MAP_ID",
-    });
-    if (onMapReady) {
-      onMapReady(map.current);
-    }
-  });
-
+  onPick,
+  zoom = 15,
+}: {
+  pins: Pin[];
+  className?: string;
+  onPick?: (id: number) => void;
+  zoom?: number;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const pick = useRef(onPick);
+  pick.current = onPick;
+  const [failed, setFailed] = useState(false);
+  const source = JSON.stringify(pins);
   useEffect(() => {
-    init();
-  }, [init]);
-
+    if (!container.current) return;
+    const map = L.map(container.current, { scrollWheelZoom: false }).setView(
+      [38, -96],
+      4
+    );
+    const tiles = L.tileLayer(
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        maxZoom: 19,
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      }
+    );
+    tiles.on("tileerror", () => setFailed(true));
+    tiles.on("tileload", () => setFailed(false));
+    tiles.addTo(map);
+    const bounds = L.latLngBounds([]);
+    for (const p of JSON.parse(source) as Pin[]) {
+      const pos = L.latLng(p.lat, p.lng);
+      bounds.extend(pos);
+      const tag = document.createElement("span");
+      tag.textContent = p.label;
+      tag.style.cssText =
+        "display:block;width:fit-content;min-width:76px;text-align:center;white-space:nowrap;background:#1b2b5e;color:white;padding:6px 9px;border:2px solid white;border-radius:18px;font-weight:700;box-shadow:0 2px 7px #0003";
+      const marker = L.marker(pos, {
+        icon: L.divIcon({
+          html: tag,
+          className: "keycove-pin",
+          iconSize: [76, 32],
+          iconAnchor: [38, 16],
+        }),
+        title: p.label,
+      }).addTo(map);
+      if (p.id != null)
+        marker.on("click", () => {
+          pick.current?.(p.id!);
+          map.panTo(pos);
+        });
+    }
+    if (bounds.isValid())
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: zoom });
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(container.current);
+    return () => {
+      observer.disconnect();
+      map.remove();
+    };
+  }, [source, zoom]);
   return (
-    <div ref={mapContainer} className={cn("w-full h-[500px]", className)} />
+    <div className={"relative isolate z-0 " + (className ?? "h-64")}>
+      <div
+        className="w-full h-full"
+        ref={container}
+        aria-label="Property map"
+      />
+      {failed && (
+        <p className="absolute top-1 right-1 bg-white p-2 text-xs z-[1000]">
+          Map tiles unavailable. Try the list view.
+        </p>
+      )}
+    </div>
   );
 }

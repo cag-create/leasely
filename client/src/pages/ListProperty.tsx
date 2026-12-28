@@ -13,7 +13,8 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import Navbar from "@/components/Navbar";
-import { lookupPoint } from "@/lib/lookupPoint";
+import {MapView} from "@/components/Map";
+import {useEffect as useLocationEffect, useRef as useAddressRef} from "react";
 import {addressKey,addressFields} from "@shared/listingAddress";
 import { toast } from "sonner";
 import {
@@ -124,9 +125,20 @@ export default function ListProperty() {
 
   const watchedValues = watch();
 
+  const lookup=trpc.marketplace.censusLookup.useMutation({retry:false});
   const [point,setPoint]=useState<{lat:number;lng:number;key:string;display:string}|null>(null);
   const geocodedCoords=point?.key===addressKey(watchedValues)?point:null;
   const [locationError,setLocationError]=useState("");
+  const locationKey=addressKey(watchedValues);
+  const attempted=useAddressRef("");
+  useLocationEffect(()=>{
+    if(attempted.current===locationKey)return;
+    attempted.current="";
+    const f=addressFields(watchedValues);
+    if(step!==2||geocoding||geocodedCoords||!f.address||!f.city||!f.state||!/^\d{5}(-\d{4})?$/.test(f.zip))return;
+    const timer=setTimeout(()=>void geocodeAddress(),750);
+    return ()=>clearTimeout(timer);
+  },[locationKey,step,geocoding]);
   function normalizeAddress(){
     const input=getValues();
     const fields=addressFields(input);
@@ -136,12 +148,13 @@ export default function ListProperty() {
   async function geocodeAddress(){
     if(geocoding)return;
     const fields=normalizeAddress();
+    attempted.current=addressKey(fields);
     if(!fields.address||!fields.city){setLocationError("Provide the street and city, or paste a full US address.");return}
     setLocationError("");setGeocoding(true);
     const key=addressKey(fields);
     let timer:ReturnType<typeof setTimeout>|undefined;
     try{
-      const result=await Promise.race([lookupPoint(fields),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("Timeout")),12000)})]);
+      const result=await Promise.race([lookup.mutateAsync(fields),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("Timeout")),12000)})]);
       if(addressKey(getValues())!==key){setLocationError("Address changed. Please verify again.");return}
       if(!result)throw Error("No match");
       if(result.zip&&!fields.zip)setValue("zip",result.zip,{shouldDirty:true});
@@ -463,8 +476,9 @@ export default function ListProperty() {
                   className="w-full gap-2"
                 >
                   <MapPin className="h-4 w-4" />
-                  {geocoding ? "Geocoding..." : geocodedCoords ? "✅ Location found on map!" : "Place on Map (Auto-geocode)"}
+                  {geocoding ? "Geocoding..." : geocodedCoords ? "✅ Location found on map!" : "Verify address on map"}
                 </Button>
+                {geocodedCoords&&<MapView pins={[{...geocodedCoords,label:"Property"}]} className="h-52 rounded-xl overflow-hidden"/>}
                 {!geocoding&&<ManualPoint key={addressKey(watchedValues)} onUse={(lat,lng)=>{setLocationError("");setPoint({lat,lng,key:addressKey(getValues()),display:"Manual coordinates"})}}/>}
                 {locationError&&<p role="alert" className="text-sm text-red-700">{locationError}</p>}
                 {geocodedCoords && (

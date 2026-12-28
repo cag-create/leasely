@@ -1,3 +1,4 @@
+import {MapView} from "@/components/Map";
 import {PrivateTerms} from "./PurchaseTerms";
 import { useState } from "react";
 import { useParams } from "wouter";
@@ -6,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import DashboardLayout from "@/components/DashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { structures, buyerFields, offerFields } from "@shared/buyers";
+import { agreementText, offerSnapshot, structures, buyerFields, offerFields } from "@shared/buyers";
 import { toast } from "sonner";
 import { CheckCircle2, House } from "lucide-react";
 
@@ -22,6 +23,7 @@ export default function BuyerApplication() {
   const send = trpc.buyers.submit.useMutation();
   const [error, setError] = useState("");
   const offer = q.data;
+  const snapshot=offer?.terms.trim()?offerSnapshot(offer):undefined;
   return (
     <main className="bg-slate-50 min-h-screen text-slate-900 pb-14">
       <header className="bg-[#17274C] text-white">
@@ -68,17 +70,19 @@ export default function BuyerApplication() {
                 return;
               }
               send.mutate(
-                { ...fields.data, offer: code, consent: true },
+                { ...fields.data, offer: code, consent: true, snapshot, accepted:snapshot&&new FormData(e.currentTarget).has("accepted")?true:undefined },
                 {
                   onSuccess: () => window.scrollTo(0, 0),
-                  onError: () =>
+                  onError: err => {
+                    if(err.data?.code==="CONFLICT"){void q.refetch();setError(err.message);return}
                     setError(
                       "Unable to confirm submission. Check with the seller before retrying."
-                    ),
+                    )},
                 }
               );
             }}
           >
+            {offer.point&&<details className="bg-white rounded-xl border p-3"><summary className="cursor-pointer font-semibold">View approximate location</summary><MapView pins={[{...offer.point,label:"Property"}]} className="mt-3 h-52 rounded-xl overflow-hidden"/></details>}
             <div className="rounded-xl p-4 bg-teal-50 text-teal-950 text-sm space-y-2">
               <strong>Purchase terms</strong>
               <p className="whitespace-pre-wrap break-words">
@@ -118,7 +122,7 @@ export default function BuyerApplication() {
               ))}
             </section>
             <section className={box}>
-              <h2 className="font-bold text-xl">Your proposed terms</h2>
+              <h2 className="font-bold text-xl">Your budget and financing details</h2>
               {(
                 [
                   ["down", "How much have you set aside for a down payment?"],
@@ -145,18 +149,23 @@ export default function BuyerApplication() {
                 </label>
               ))}
               <label className="block font-semibold text-sm">
-                Other terms you’d like to propose (optional)
+                Questions or additional details (optional)
                 <Textarea
                   name="proposal"
                   className="mt-2"
                   maxLength={2000}
-                  placeholder="Purchase price, term length, target move-in date or questions"
+                  placeholder="Target move-in date or questions"
                 />
               </label>
               <p className="text-sm">
                 This is a nonbinding inquiry. It does not create a purchase
                 agreement, guarantee financing or authorize a payment.
               </p>
+              {snapshot&&<div key={snapshot} className="space-y-3 border rounded-xl p-4 bg-indigo-50 text-sm">
+                <strong>Confirm the seller’s purchase terms</strong>
+                <p className="whitespace-pre-wrap break-words">{offer.terms}</p>
+                <label className="flex gap-3 font-semibold"><input className="size-5 shrink-0" type="checkbox" required name="accepted"/>{agreementText}</label>
+              </div>}
               <label className="flex gap-3 text-sm">
                 <input type="checkbox" className="size-5 shrink-0" required />I
                 agree to share these details with the seller for review and to
@@ -257,7 +266,7 @@ export function BuyerDesk() {
               </select>
             </label>
             <label className="block">
-              Seller terms shown to buyers
+              Seller terms shown to buyers (acceptance required when filled)
               <Textarea
                 name="terms"
                 maxLength={3000}
@@ -282,7 +291,7 @@ export function BuyerDesk() {
             <section className={box + " break-words"} key={o.code}>
               <h2 className="font-bold text-xl">{o.title}</h2>
               <p>{o.kind}</p>
-              <PrivateTerms code={o.code}/>
+              {!o.terms.trim()&&<PrivateTerms code={o.code}/>}
               <p className="whitespace-pre-wrap">{o.terms}</p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -383,7 +392,11 @@ export function BuyerDesk() {
                   <p>Monthly budget {cash(r.monthly)}</p>
                   <p>Monthly income {cash(r.income)}</p>
                   <p className="whitespace-pre-wrap">{r.proposal}</p>
-                  <PrivateTerms code={o.code} request={r}/>
+                  {r.acceptedTerms&&r.acceptedAt?<details className="rounded-lg p-3 bg-teal-50 text-teal-950">
+                  <summary className="font-semibold cursor-pointer">Agreed in principle · {new Date(r.acceptedAt).toLocaleString()}</summary>
+                  <p>{JSON.parse(r.acceptedTerms).title} · {JSON.parse(r.acceptedTerms).kind}</p>
+                  <p className="whitespace-pre-wrap my-2">{JSON.parse(r.acceptedTerms).terms}</p>
+                  <p>{JSON.parse(r.acceptedTerms).statement}</p></details>:<><p>Application terms not accepted on file</p><PrivateTerms code={o.code} request={r}/></>}
                   {!r.reviewed && (
                     <Button
                       onClick={() => review.mutate({ id: r.id, code: o.code })}
