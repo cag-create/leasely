@@ -621,3 +621,18 @@
 .aspect-property { aspect-ratio: 4/3; }
 .aspect-hero     { aspect-ratio: 16/9; }
 .aspect-square   { aspect-ratio: 1/1; }
+
+/* Shared workspace rhythm and touch targets */
+.kc-workspace { --primary: #4338ca; --ring: #818cf8; }
+.kc-workspace h1 { letter-spacing: -.035em; text-wrap: balance; }
+.kc-workspace [data-slot=card] { box-shadow: 0 2px 6px #182b5106; border-color: #e2e8f0; }
+.kc-workspace :is(button,a):focus-visible { outline: 3px solid #818cf8; outline-offset: 3px; }
+@media(max-width:640px){
+  .kc-workspace > div > .mx-auto { padding-inline: .25rem; padding-block: 1rem; }
+  .kc-workspace h1 { font-size: 1.55rem; line-height: 1.2; }
+  .kc-workspace :is([data-slot=tabs-list],.flex.justify-between) { flex-wrap: wrap; height:auto; gap:.5rem; }
+  .kc-workspace [data-slot=button] { max-width:100%; min-height:2.5rem; height:auto; white-space:normal; }
+  .kc-workspace [data-slot=card-content] { padding-inline: .9rem; }
+  [data-slot=dialog-content] { max-height:90dvh; overflow-y:auto; }
+  input:not([type=checkbox],[type=radio]),select,textarea { font-size:16px; }
+}

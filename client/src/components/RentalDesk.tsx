@@ -41,9 +41,13 @@ export function RentalDesk({
     onError: () =>
       toast.error("AI is unavailable. Your work queue is still available."),
   });
+  const profile = trpc.auth.me.useQuery();
+  const [verifying, setVerifying] = useState(false);
   const preference = "keycove:autoBrief:" + userId;
   const [automatic, setAutomatic] = useState(
-    () => localStorage.getItem(preference) === "yes"
+    () =>
+      (localStorage.getItem(preference) ??
+        (profile.data?.role === "admin" ? "yes" : "no")) === "yes"
   );
   const started = useRef(false);
   const generate = ai.mutate;
@@ -83,7 +87,13 @@ export function RentalDesk({
           <div>
             <h2 className="text-2xl font-bold">Today’s work</h2>
             <p className="text-sm text-indigo-100 mt-1">
-              Review your portfolio and choose the next action.
+              Review your portfolio.{" "}
+              <Link
+                href="/actions"
+                className="underline underline-offset-4 text-white"
+              >
+                Open action center →
+              </Link>
             </p>
           </div>
           <Button
@@ -259,6 +269,40 @@ export function RentalDesk({
           <Button variant="outline" onClick={invite}>
             <Users size={16} /> Manage invitations
           </Button>
+          {profile.data?.emailVerified === 0 && (
+            <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+              Your Keycove email is still unverified.
+              <button
+                className="block underline mt-1"
+                disabled={verifying}
+                onClick={async () => {
+                  setVerifying(true);
+                  try {
+                    const response = await fetch(
+                      "/api/auth/resend-verification",
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ email: profile.data?.email }),
+                      }
+                    );
+                    if (!response.ok) throw new Error();
+                    toast.success(
+                      "Check your inbox for the verification link."
+                    );
+                  } catch {
+                    toast.error(
+                      "Could not request verification. Please try again."
+                    );
+                  } finally {
+                    setVerifying(false);
+                  }
+                }}
+              >
+                Request verification email
+              </button>
+            </div>
+          )}
           {!email.isLoading && !email.data && (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               Email sender unverified or unreachable. Invitations and login

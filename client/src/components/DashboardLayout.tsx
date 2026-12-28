@@ -1,3 +1,4 @@
+import { NotificationBell } from "./Navbar";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +44,9 @@ const coreMenuItems = [
 ];
 
 const proMenuItems = [
+  {icon:Sparkles,label:"Action center",path:"/actions",group:"pro"},
+  {icon:UserCircle,label:"Properties & tenants",path:"/crm",group:"pro"},
+  {icon:Rocket,label:"Import portfolio",path:"/move-to-keycove",group:"pro"},
   { icon: Building2, label: "Complexes", path: "/complexes", group: "pro" },
   { icon: FileText, label: "Applications", path: "/applications", group: "pro" },
   { icon: Briefcase, label: "Work Orders", path: "/work-orders", group: "pro" },
@@ -51,7 +55,7 @@ const proMenuItems = [
   { icon: Building, label: "HOA Dues", path: "/hoa", group: "pro" },
   { icon: Landmark, label: "Payouts", path: "/payouts", group: "pro" },
   { icon: FileText, label: "Contractor 1099s", path: "/contractor-1099", group: "pro" },
-  { icon: UserCircle, label: "Tenants / CRM", path: "/crm", group: "pro" },
+
 ];
 
 const directoryMenuItems = [
@@ -178,11 +182,13 @@ function DashboardLayoutContent({
 }) {
   const { user, logout } = useAuth();
   const [location, setLocation] = useLocation();
-  const { state, toggleSidebar } = useSidebar();
+  const { state, toggleSidebar, setOpenMobile } = useSidebar();
   const isCollapsed = state === "collapsed";
+  const [search,setSearch]=useState("");
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
+  useEffect(()=>{setOpenMobile(false);setSearch("")},[location,setOpenMobile]);
 
   const { data: me } = trpc.auth.me.useQuery(undefined, { enabled: !!user });
   const tier = (me as any)?.tier as "free" | "paid" | undefined;
@@ -262,6 +268,7 @@ function DashboardLayoutContent({
               >
                 <PanelLeft className="h-4 w-4 text-muted-foreground" />
               </button>
+              {!isCollapsed && <a className="text-lg font-bold tracking-tight mr-auto" href="/dashboard">Keycove</a>}
               {!isCollapsed && isPro && (
                 <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#4F46E5]/15 text-[#4338CA] border border-[#4F46E5]/20 shrink-0">
                   PRO
@@ -273,7 +280,8 @@ function DashboardLayoutContent({
           {/* ── Sidebar Content ── */}
           <SidebarContent className="gap-0 py-3">
 
-            {/* Core navigation */}
+            {!isCollapsed&&<input aria-label="Search navigation" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find a tool…" className="mx-3 mb-3 h-10 rounded-lg border bg-background px-3 text-sm shrink-0"/>}
+            {search&&!isCollapsed?<SidebarMenu className="px-2">{[...coreMenuItems,...(isPro?proMenuItems:[]),...directoryMenuItems,...supportMenuItems].filter(t=>(t.label+t.path).toLowerCase().includes(search.toLowerCase())).map(item=><NavItem key={item.path} item={item}/>)}<button onClick={()=>setSearch("")} className="text-xs mt-4">Show all tools</button></SidebarMenu>:<>
             <SidebarMenu className="px-2 gap-0.5 shrink-0">
               {coreMenuItems.map(item => <NavItem key={item.path} item={item} />)}
             </SidebarMenu>
@@ -372,7 +380,7 @@ function DashboardLayoutContent({
                 />
               </div>
             )}
-          </SidebarContent>
+          </>}</SidebarContent>
 
           {/* ── Sidebar Footer ── */}
           <SidebarFooter className="p-2 border-t border-sidebar-border">
@@ -426,7 +434,7 @@ function DashboardLayoutContent({
       </div>
 
       {/* ── Main content ── */}
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         {isMobile && (
           <div className="flex border-b border-border h-14 items-center justify-between bg-background/95 px-4 backdrop-blur sticky top-0 z-40">
             <div className="flex items-center gap-3">
@@ -442,8 +450,9 @@ function DashboardLayoutContent({
             )}
           </div>
         )}
-        <main className="flex-1 min-h-screen bg-background">
-          <div className="p-6 md:p-8 max-w-[1400px]">
+        {isPro&&<nav className="flex items-center gap-4 bg-white px-4 md:px-8 py-3 text-sm border-b overflow-auto whitespace-nowrap" aria-label="Quick actions"><NotificationBell/>{[["/actions","Action center"],["/crm","Tenants"],["/leases","Leases"],["/work-orders","Repairs"],["/payouts","Payouts"]].map(([path,label])=><button onClick={()=>setLocation(path)} key={path} className={"flex gap-2 items-center font-semibold "+(path===location?"text-indigo-700":"text-slate-600 hover:text-indigo-600")}>{path==="/actions"&&<Sparkles size={15}/>} {label}</button>)}</nav>}
+        <main className="kc-workspace flex-1 min-h-screen bg-slate-50">
+          <div className="p-3 sm:p-5 md:p-7 max-w-[1440px] mx-auto">
             {children}
           </div>
         </main>

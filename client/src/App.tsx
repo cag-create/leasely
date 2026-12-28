@@ -45,6 +45,7 @@ const Marketplace         = lazyWithRetry(() => import("./pages/Marketplace"));
 const MapViewPage         = lazyWithRetry(() => import("./pages/MapView"));
 const ListProperty        = lazyWithRetry(() => import("./pages/ListProperty"));
 const ListingDetail       = lazyWithRetry(() => import("./pages/ListingDetail"));
+const ActionCenter = lazyWithRetry(()=>import("./pages/ActionCenter"));
 const Dashboard           = lazyWithRetry(() => import("./pages/Dashboard"));
 const SavedListings       = lazyWithRetry(() => import("./pages/SavedListings"));
 const Onboarding          = lazyWithRetry(() => import("./pages/Onboarding"));
@@ -178,6 +179,10 @@ function Router() {
         <Route path="/onboarding" component={Onboarding} />
         <Route path="/list-property" component={ListProperty} />
         <Route path="/my-listings" component={MyListings} />
+        <Route path="/actions">{()=><ProGate featureName="Action center"><ActionCenter/></ProGate>}</Route>
+        <Route path="/map">{()=><Redirect to="/marketplace/map"/>}</Route>
+        <Route path="/agent-directory">{()=><Redirect to="/agents"/>}</Route>
+        <Route path="/tenant-portal/signin">{()=><Redirect to="/tenant/login"/>}</Route>
         <Route path="/dashboard">
           {() => <ProGate featureName="your dashboard"><Dashboard /></ProGate>}
         </Route>
@@ -317,6 +322,7 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster position="top-right" />
+          {!isNativeApp()&&<CookieBanner/>}
           {portalSub ? (
             <Suspense fallback={<PageLoader />}>
               <PortalPage {...({ subdomainOverride: portalSub } as any)} />
@@ -326,9 +332,7 @@ function App() {
           )}
           {isNativeApp() ? (
             <Suspense fallback={null}><NativeShell /></Suspense>
-          ) : (
-            <CookieBanner />
-          )}
+          ) : null}
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

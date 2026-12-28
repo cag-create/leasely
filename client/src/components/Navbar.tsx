@@ -26,7 +26,7 @@ function timeAgo(d: string | Date) {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-function NotificationBell() {
+export function NotificationBell() {
   const utils = trpc.useUtils();
   const { data } = trpc.notifications.list.useQuery(undefined, {
     refetchInterval: 60000,
@@ -55,7 +55,7 @@ function NotificationBell() {
         >
           <Bell className="h-4.5 w-4.5 text-muted-foreground" />
           {unread > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#4F46E5] text-[#3A2410] text-[10px] font-bold flex items-center justify-center border-2 border-white">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#4F46E5] text-white text-[10px] font-bold flex items-center justify-center border-2 border-white">
               {unread > 9 ? "9+" : unread}
             </span>
           )}

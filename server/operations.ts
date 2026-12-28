@@ -1,3 +1,5 @@
+import { loadTasks, drafts, types, escapeText } from "./actionQueue";
+import { sendEmail } from "./_core/email";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, count, lte, gte, lt } from "drizzle-orm";
 import { getDb, getUserSubscription } from "./db";
@@ -98,6 +100,51 @@ const cache = new Map<
   }
 >();
 export const operations = router({
+  tasks: pro.query(({ ctx }) => loadTasks(ctx.user.id)),
+  drafts: pro.mutation(({ ctx }) => drafts(ctx.user.id)),
+  sendFollowup: pro
+    .input(
+      z.object({
+        kind: z.enum(types),
+        id: z.number().int().positive(),
+        email: z.string().email(),
+        message: z.string().trim().min(5).max(1500),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      throttle("followup:" + ctx.user.id, 40);
+      const task = (await loadTasks(ctx.user.id)).find(
+        t => t.id === input.id && t.kind === input.kind
+      );
+      if (!task?.email || task.email !== input.email)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The task or recipient changed. Refresh and review again.",
+        });
+      const owner =
+        ctx.user.role === "admin" && ctx.user.email === process.env.OWNER_EMAIL;
+      const sent = await sendEmail({
+        to: task.email,
+        subject:
+          task.kind.includes("repair") || task.kind === "Repair"
+            ? "Following up on your maintenance request"
+            : "Following up on your lease",
+        html:
+          "<div style='font:16px/1.6 sans-serif'>" +
+          escapeText(input.message).replaceAll("\n", "<br>") +
+          "</div>",
+        replyTo:
+          owner || ctx.user.emailVerified
+            ? (ctx.user.email ?? undefined)
+            : undefined,
+      });
+      if (!sent)
+        throw new TRPCError({
+          code: "SERVICE_UNAVAILABLE",
+          message: "Email was not accepted. Check your email settings.",
+        });
+      return { sent };
+    }),
   summary: pro.query(({ ctx }) => counts(ctx.user.id)),
   emailReady: pro.query(() => checkMailer()),
   brief: pro.mutation(async ({ ctx }) => {

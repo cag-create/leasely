@@ -79,7 +79,7 @@ export default function TenantLogin() {
           <div className="space-y-4">
             {[
               { icon: CheckCircle2, text: "Pay rent online — ACH or card" },
-              { icon: CheckCircle2, text: "View payment history & receipts" },
+              { icon: CheckCircle2, text: "Check payment status and history" },
               { icon: CheckCircle2, text: "See your lease details at a glance" },
               { icon: CheckCircle2, text: "Submit maintenance requests" },
             ].map(({ icon: Icon, text }) => (
@@ -136,7 +136,7 @@ export default function TenantLogin() {
                   type="submit"
                   disabled={sendLoginMutation.isPending || !email.trim()}
                   className="w-full h-12 text-base font-bold gap-2"
-                  style={{ background: ACCENT, color: "#3A2410" }}
+                  style={{ background: ACCENT, color:"white" }}
                 >
                   {sendLoginMutation.isPending ? (
                     <><Loader2 className="h-4 w-4 animate-spin" /> Sending...</>
@@ -180,7 +180,7 @@ export default function TenantLogin() {
                   type="submit"
                   disabled={verifying || token.length < 6}
                   className="w-full h-12 text-base font-bold gap-2"
-                  style={{ background: ACCENT, color: "#3A2410" }}
+                  style={{ background: ACCENT, color:"white" }}
                 >
                   {verifying ? (
                     <><Loader2 className="h-4 w-4 animate-spin" /> Verifying...</>
@@ -191,7 +191,7 @@ export default function TenantLogin() {
 
                 <button
                   type="button"
-                  onClick={() => { setSent(false); setToken(""); }}
+                  onClick={() => { setSent(false);setToken(""); setToken(""); }}
                   className="w-full text-sm text-gray-400 hover:text-gray-600 transition-colors"
                 >
                   Use a different email
@@ -203,7 +203,7 @@ export default function TenantLogin() {
           <div className="mt-8 pt-6 border-t border-gray-100 text-center">
             <p className="text-sm text-gray-400">
               Are you a landlord or property manager?{" "}
-              <Link href="/" className="font-semibold hover:underline" style={{ color: BRAND }}>
+              <Link href="/login" className="font-semibold hover:underline" style={{ color: BRAND }}>
                 Sign in here
               </Link>
             </p>

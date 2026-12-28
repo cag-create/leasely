@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState,useEffect,useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
@@ -138,6 +138,16 @@ export default function CRM() {
     { enabled: isAuthenticated, retry: false }
   );
 
+  const focusTenant=useRef(Number(new URLSearchParams(window.location.search).get("tenant")));
+  useEffect(()=>{
+    if(!focusTenant.current||!allTenants)return;
+    const t=allTenants.find(t=>t.id===focusTenant.current);
+    if(t){setSelectedPropertyId(t.crmPropertyId);setSelectedTenantId(t.id)}
+    focusTenant.current=0;
+  },[allTenants]);
+  const portal=trpc.tenant.listTenants.useQuery(undefined,{enabled:isAuthenticated});
+  const invite=trpc.tenant.inviteTenant.useMutation({onSuccess:r=>{portal.refetch();utils.operations.tasks.invalidate();r.sent?toast.success("Invitation accepted for delivery"):toast.error("Portal created. Email failed. Use Resend.")},onError:e=>toast.error(e.message)});
+  const resend=trpc.tenant.resendInvite.useMutation({onSuccess:r=>r.sent?toast.success("Invitation accepted for delivery"):toast.error("Email failed. Check delivery settings."),onError:e=>toast.error(e.message)});
   const { data: tenants, refetch: refetchTenants } = trpc.crm.listTenants.useQuery(
     { propertyId: selectedPropertyId ?? undefined },
     { enabled: isAuthenticated, retry: false }
@@ -202,7 +212,7 @@ export default function CRM() {
 
   const copyPaymentLink = async (t: { id: number; firstName: string }) => {
     if (!bankReady) {
-      toast.error("Connect your bank account (Settings → Payments) before sending payment links.");
+      toast.error("Connect your bank account under Payouts before sending payment links.");
       return;
     }
     try {
@@ -219,11 +229,12 @@ export default function CRM() {
   };
 
   const emailInviteMut = trpc.crm.emailRentInvite.useMutation({
-    onSuccess: (r) => toast.success(`Payment + autopay invite emailed to ${r.email}`),
+    onSuccess: (r) => toast.success(`Rent link emailed to ${r.email}`),
     onError: (e) => toast.error(e.message),
   });
   const emailPaymentLink = (t: { id: number; firstName: string; email?: string | null }) => {
     if (!t.email) { toast.error("This tenant has no email on file."); return; }
+    if(!confirm("Email a private payment link to "+t.email+"?"))return;
     emailInviteMut.mutate({ crmTenantId: t.id });
   };
 
@@ -238,12 +249,12 @@ export default function CRM() {
   });
 
   const createTenantMutation = trpc.crm.createTenant.useMutation({
-    onSuccess: () => { toast.success("Tenant added"); setAddTenantOpen(false); refetchTenants(); },
+    onSuccess: () => { toast.success("Tenant added"); setAddTenantOpen(false); utils.crm.listTenants.invalidate(); utils.operations.tasks.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
 
   const deleteTenantMutation = trpc.crm.deleteTenant.useMutation({
-    onSuccess: () => { toast.success("Tenant removed"); setSelectedTenantId(null); refetchTenants(); },
+    onSuccess: () => { toast.success("Tenant removed"); setSelectedTenantId(null); utils.crm.listTenants.invalidate(); utils.operations.tasks.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
 
@@ -615,6 +626,7 @@ export default function CRM() {
                     ) : (
                       <div className="space-y-2">
                         {tenants.map(t => {
+                          const account=portal.data?.find(a=>a.email.toLowerCase()===t.email?.trim().toLowerCase());
                           const isOpen = selectedTenantId === t.id;
                           return (
                           <Card key={t.id} className={`cursor-pointer hover:shadow-sm transition-all ${isOpen ? "ring-2 ring-[#1B4332]" : ""}`}
@@ -653,12 +665,17 @@ export default function CRM() {
                                     <div><span className="text-gray-400">Deposit:</span> <span className="text-gray-700">{t.securityDeposit ? `$${(t.securityDeposit / 100).toLocaleString()}` : "—"}</span></div>
                                   </div>
 
+                                  {t.status==="active"&&t.email&&<Button size="sm" variant="outline" disabled={invite.isPending||resend.isPending||portal.isLoading} onClick={()=>{
+                                    if(!t.email||!confirm("Send a portal invitation to "+t.email+"?"))return;
+                                    if(account)resend.mutate({id:account.id});
+                                    else invite.mutate({email:t.email,name:t.firstName+" "+t.lastName,phone:t.phone||undefined,monthlyRentCents:t.monthlyRent||undefined,leaseStart:t.moveInDate||undefined,leaseEnd:t.moveOutDate||undefined});
+                                  }}><Mail size={15}/>{account?"Resend portal invitation":"Invite to tenant portal"}</Button>}
                                   <div className="rounded-lg bg-gray-50 border border-gray-100 p-3">
                                     <p className="text-xs font-semibold text-gray-700 flex items-center gap-1 mb-1">
                                       <DollarSign className="w-3.5 h-3.5 text-[#1B4332]" /> Collect rent online
                                     </p>
                                     {!bankReady ? (
-                                      <p className="text-xs text-amber-600">Connect your bank account (Settings → Payments) to enable rent payments. Works for occupied units — nothing gets publicly listed.</p>
+                                      <p className="text-xs text-amber-600">Connect your bank account under Payouts to enable rent payments. Works for occupied units — nothing gets publicly listed.</p>
                                     ) : (
                                       <>
                                         <div className="flex flex-wrap gap-2">

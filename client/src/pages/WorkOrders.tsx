@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState,useEffect,useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
@@ -80,6 +80,14 @@ export default function WorkOrders() {
     enabled: isAuthenticated,
     retry: false,
   });
+  const focus=useRef(Number(new URLSearchParams(window.location.search).get("focus")));
+  useEffect(()=>{
+    if(!focus.current||!workOrders)return;
+    const target=workOrders.find(row=>row.id===focus.current);
+    if(target)setSelectedOrder(target);
+    focus.current=0;
+  },[workOrders]);
+
 
   const { data: vendors } = trpc.vendors.list.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -193,7 +201,7 @@ export default function WorkOrders() {
     <DashboardLayout>
       <div className="max-w-7xl mx-auto px-4 py-8">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
               <Wrench className="w-8 h-8 text-[#1B4332]" />
@@ -201,7 +209,7 @@ export default function WorkOrders() {
             </h1>
             <p className="text-gray-500 mt-1">AI-powered maintenance dispatch and tracking</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center flex-wrap gap-3">
             {/* Round Robin Toggle */}
             {vendors && vendors.length > 1 && (
               <button

@@ -1,46 +1,100 @@
-import { Link, useParams } from "wouter";
-import { Button } from "@/components/ui/button";
-import { CheckCircle2, Home, Receipt, ArrowRight } from "lucide-react";
-
-const ACCENT = "#4F46E5";
+import { Link } from "wouter";
+import { CheckCircle2, Clock, AlertCircle } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 
 export default function RentPaymentSuccess() {
-  const { id } = useParams<{ id: string }>();
-
+  const session = new URLSearchParams(location.search).get("session_id") ?? "";
+  const valid = /^cs_(test_|live_)?[A-Za-z0-9_]{15,240}$/.test(session);
+  const query = trpc.marketplace.paymentResult.useQuery(
+    { session },
+    {
+      enabled: valid,
+      retry: 1,
+      refetchInterval: q =>
+        q.state.data?.status === "pending" && q.state.dataUpdateCount < 8
+          ? 4000
+          : false,
+    }
+  );
+  const p = query.data;
+  const Icon =
+    p?.status === "paid"
+      ? CheckCircle2
+      : p?.status === "pending"
+        ? Clock
+        : AlertCircle;
+  const labels = {
+    paid: "Payment confirmed",
+    pending: "Waiting for confirmation",
+    failed: "Payment failed",
+    refunded: "Payment refunded",
+  };
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-      <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-10 max-w-md w-full text-center">
-        {/* Success icon */}
-        <div className="h-20 w-20 rounded-full flex items-center justify-center mx-auto mb-6"
-          style={{ background: `${ACCENT}20` }}>
-          <CheckCircle2 className="h-10 w-10" style={{ color: ACCENT }} />
-        </div>
-
-        <h1 className="text-2xl font-black text-gray-900 mb-2">Rent payment status</h1>
-        <p className="text-gray-500 mb-6 leading-relaxed">
-          Check your payment confirmation before paying again. Bank transfers may still be processing.
+    <main className="min-h-screen flex items-center justify-center bg-slate-50 p-5">
+      <section className="bg-white shadow-sm rounded-3xl border max-w-md p-7 text-center space-y-5">
+        <p className="text-xs tracking-widest text-slate-500 uppercase">
+          Keycove · Rent
         </p>
-
-        <div className="bg-gray-50 rounded-2xl p-4 mb-6 text-left">
-          <div className="flex items-center gap-2 text-sm text-gray-600">
-            <Receipt className="h-4 w-4 text-gray-400" />
-            <span>Contact your landlord if you need help confirming your payment.</span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3">
-          <Link href={`/listing/${id}`}>
-            <Button className="w-full font-bold gap-2" style={{ background: ACCENT, color: "#3A2410" }}>
-              Back to Listing <ArrowRight className="h-4 w-4" />
-            </Button>
-          </Link>
-          <Link href="/marketplace">
-            <Button variant="outline" className="w-full gap-2">
-              <Home className="h-4 w-4" /> Browse Marketplace
-            </Button>
-          </Link>
-        </div>
-      </div>
-    </div>
+        <Icon
+          size={48}
+          className={
+            "mx-auto " +
+            (p?.status === "paid" ? "text-emerald-600" : "text-indigo-700")
+          }
+        />
+        <h1 className="font-bold text-2xl">
+          {p
+            ? labels[p.status]
+            : query.isLoading
+              ? "Checking payment…"
+              : "Unable to verify payment"}
+        </h1>
+        {p && (
+          <p className="text-3xl font-bold">
+            {(p.amount / 100).toLocaleString("en-US", {
+              style: "currency",
+              currency: "USD",
+            })}
+          </p>
+        )}
+        <p className="text-slate-600">
+          {p?.status === "paid"
+            ? "Payment recorded " +
+              (p.paidAt ? new Date(p.paidAt).toLocaleDateString() : "")
+            : p?.status === "failed"
+              ? "Contact your property manager before trying again."
+              : p?.status === "refunded"
+                ? "Contact your property manager about the refund."
+                : "Bank transfers may take time. Check with your property manager before submitting another payment."}
+        </p>
+        {valid && (!p || p.status === "pending") && (
+          <button
+            className="text-indigo-700 font-semibold"
+            disabled={query.isFetching}
+            onClick={() => query.refetch()}
+          >
+            Check again
+          </button>
+        )}
+        {p?.status === "paid" && (
+          <button
+            className="text-indigo-700 font-semibold print:hidden"
+            onClick={() => window.print()}
+          >
+            Print confirmation
+          </button>
+        )}
+        <Link
+          href={
+            localStorage.getItem("leasely_tenant_token")
+              ? "/tenant/dashboard"
+              : "/tenant/login"
+          }
+          className="block text-white bg-indigo-600 p-3 rounded-xl font-semibold print:hidden"
+        >
+          Open tenant portal
+        </Link>
+      </section>
+    </main>
   );
 }

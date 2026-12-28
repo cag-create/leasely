@@ -18,6 +18,7 @@ export default function RentPaymentPrivate() {
   const [tenantName, setTenantName] = useState("");
   const [tenantEmail, setTenantEmail] = useState("");
   const [amount, setAmount] = useState("");
+  const [periodId,setPeriodId]=useState("");
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -31,7 +32,7 @@ export default function RentPaymentPrivate() {
     if (info) {
       setTenantName(prev => prev || info.tenantName);
       setTenantEmail(prev => prev || info.tenantEmail);
-      setAmount(prev => prev || (info.monthlyRent ? String(info.monthlyRent / 100) : ""));
+      setAmount(prev => prev || (!info.periods?.length && info.monthlyRent ? String(info.monthlyRent / 100) : ""));
     }
   }, [info]);
 
@@ -65,6 +66,7 @@ export default function RentPaymentPrivate() {
       token: token ?? "",
       amountDollars: amountNum,
       description: description.trim() || undefined,
+      rentPeriodId:periodId?Number(periodId):undefined,
     });
   };
 
@@ -127,14 +129,24 @@ export default function RentPaymentPrivate() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
+              {!!info.periods?.length&&<label className="block text-sm font-semibold">Payment for
+                <select value={periodId} onChange={e=>{
+                  setPeriodId(e.target.value);
+                  const period=info.periods.find(p=>String(p.id)===e.target.value);
+                  setAmount(period?(period.amount/100).toFixed(2):"");
+                  setDescription(period?"Rent for "+period.period:"")
+                }} className="block w-full border rounded-lg p-3 mt-2">
+                  <option value="">Other payment · enter amount</option>
+                  {info.periods.map(p=><option key={p.id} value={p.id}>{p.period} · ${(p.amount/100).toFixed(2)} outstanding</option>)}
+                </select><span className="block text-xs text-slate-600 mt-1">Select a month to apply the full remaining balance automatically once payment clears. Other payments need landlord review.</span></label>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="name" className="text-sm font-semibold text-gray-700">Your Full Name <span className="text-red-500">*</span></Label>
-                  <Input id="name" placeholder="Jane Smith" value={tenantName} onChange={e => setTenantName(e.target.value)} required className="h-11" />
+                  <Input id="name" placeholder="Jane Smith" value={tenantName} readOnly required className="h-11" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="email" className="text-sm font-semibold text-gray-700">Email Address <span className="text-red-500">*</span></Label>
-                  <Input id="email" type="email" placeholder="jane@example.com" value={tenantEmail} onChange={e => setTenantEmail(e.target.value)} required className="h-11" />
+                  <Label htmlFor="email" className="text-sm font-semibold text-gray-700">Email on file</Label>
+                  <Input id="email" type="email" placeholder="Enter at checkout" value={tenantEmail} readOnly className="h-11" />
                 </div>
               </div>
 
@@ -142,7 +154,7 @@ export default function RentPaymentPrivate() {
                 <Label htmlFor="amount" className="text-sm font-semibold text-gray-700">Payment Amount <span className="text-red-500">*</span></Label>
                 <div className="relative">
                   <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                  <Input id="amount" type="number" placeholder={info.monthlyRent ? String(info.monthlyRent / 100) : "1500"} value={amount} onChange={e => setAmount(e.target.value)} min="1" max="50000" step="0.01" required className="h-11 pl-9" />
+                  <Input id="amount" readOnly={!!periodId} type="number" placeholder={info.monthlyRent ? String(info.monthlyRent / 100) : "1500"} value={amount} onChange={e => setAmount(e.target.value)} min="1" max="50000" step="0.01" required className="h-11 pl-9" />
                 </div>
                 {info.monthlyRent != null && (
                   <p className="text-xs text-gray-400">Monthly rent is ${(info.monthlyRent / 100).toLocaleString()}. Enter a different amount for partial or multiple months.</p>
@@ -151,14 +163,14 @@ export default function RentPaymentPrivate() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="desc" className="text-sm font-semibold text-gray-700">Payment Description <span className="text-gray-400 font-normal">(optional)</span></Label>
-                <Input id="desc" placeholder="e.g. June 2026 Rent" value={description} onChange={e => setDescription(e.target.value)} className="h-11" />
+                <Input id="desc" readOnly={!!periodId} maxLength={200} placeholder="e.g. June 2026 Rent" value={description} onChange={e => setDescription(e.target.value)} className="h-11" />
               </div>
 
               <div className="flex flex-wrap gap-3 py-3 border-t border-gray-100">
                 {[
                   { icon: Shield, text: "256-bit SSL encryption" },
                   { icon: Lock, text: "PCI DSS compliant" },
-                  { icon: CheckCircle2, text: "Instant receipt via email" },
+                  { icon: CheckCircle2, text: "Confirmation after settlement" },
                 ].map(({ icon: Icon, text }) => (
                   <div key={text} className="flex items-center gap-1.5 text-xs text-gray-500">
                     <Icon className="h-3.5 w-3.5 text-green-500" />

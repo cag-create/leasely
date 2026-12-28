@@ -36,6 +36,8 @@ export default function TenantDashboard() {
     priority: "medium" as "low"|"medium"|"high"|"emergency",
     photos: [] as string[], // photo URLs (tenant pastes Cloudinary/S3 links or uses upload)
   });
+  const [note,setNote]=useState("");
+  const contact=trpc.tenant.contactManager.useMutation({onSuccess:()=>{setNote("");toast.success("Message accepted for delivery.")},onError:e=>toast.error(e.message)});
   const [maintenanceSubmitted, setMaintenanceSubmitted] = useState(false);
   const [photoInput, setPhotoInput] = useState("");
 
@@ -52,12 +54,14 @@ export default function TenantDashboard() {
 
   const { data, isLoading, error } = trpc.tenant.getPortalData.useQuery(stableToken, {
     enabled: !!sessionToken,
+    refetchInterval:60000,
     retry: false,
   });
 
   const submitMaintenanceMutation = trpc.workOrders.submitTenant.useMutation({
     onSuccess: () => {
-      toast.success("Maintenance request submitted! Your landlord has been notified.");
+      toast.success("Request saved to your property manager’s queue.");
+      tenantUtils.tenant.getPortalData.invalidate();
       setMaintenanceSubmitted(true);
       setMaintenanceForm({ title: "", description: "", category: "other", priority: "medium", photos: [] });
       setPhotoInput("");
@@ -130,7 +134,7 @@ export default function TenantDashboard() {
           <h2 className="text-xl font-bold text-gray-900 mb-2">Session Expired</h2>
           <p className="text-gray-500 mb-6">Your session has expired. Please sign in again.</p>
           <Link href="/tenant/login">
-            <Button style={{ background: ACCENT, color: "#3A2410" }} className="font-bold">Sign In Again</Button>
+            <Button style={{ background: ACCENT, color:"white" }} className="font-bold">Sign In Again</Button>
           </Link>
         </div>
       </div>
@@ -150,7 +154,7 @@ export default function TenantDashboard() {
   const tabs = [
     { id: "overview" as const, label: "Overview", icon: Home },
     { id: "payments" as const, label: "Payments", icon: DollarSign },
-    { id: "lease" as const, label: "Lease Info", icon: FileText },
+    { id: "lease" as const, label: "Lease & contact", icon: FileText },
     { id: "maintenance" as const, label: "Maintenance", icon: Wrench },
     { id: "contractors" as const, label: "My Contractors", icon: Users },
   ];
@@ -189,9 +193,9 @@ export default function TenantDashboard() {
         <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <img src={LOGO_URL} alt="Keycove" className="h-7 w-auto" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-            <span className="font-black text-lg" style={{ color: BRAND }}>Keycove</span>
-            <span className="text-gray-300">|</span>
-            <span className="text-sm font-semibold text-gray-500">Tenant Portal</span>
+            <span className="sr-only">Keycove</span>
+            <span className="hidden sm:inline text-gray-300">|</span>
+            <span className="hidden sm:inline text-sm font-semibold text-gray-500">Tenant Portal</span>
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right hidden sm:block">
@@ -207,7 +211,7 @@ export default function TenantDashboard() {
 
       <div className="max-w-5xl mx-auto px-4 py-8">
         {/* Welcome banner */}
-        <div className="rounded-3xl p-6 mb-8 text-white" style={{ background: `linear-gradient(135deg, ${BRAND}, #0d3a2a)` }}>
+        <div className="rounded-3xl p-6 mb-4 text-white" style={{ background: `linear-gradient(135deg, ${BRAND}, #0d3a2a)` }}>
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <p className="text-white/60 text-sm font-medium mb-1">Welcome back</p>
@@ -218,16 +222,17 @@ export default function TenantDashboard() {
                 </p>
               )}
             </div>
-            <div className="flex flex-col items-end gap-2">
+            <div className="flex flex-wrap items-center sm:justify-end gap-2">
               {daysUntilLeaseEnd !== null && (
                 <Badge className="font-semibold" style={{ background: daysUntilLeaseEnd < 60 ? "#FEF3C7" : `${ACCENT}30`, color: daysUntilLeaseEnd < 60 ? "#92400E" : ACCENT, border: "none" }}>
                   <Calendar className="h-3 w-3 mr-1" />
                   {daysUntilLeaseEnd > 0 ? `${daysUntilLeaseEnd} days left on lease` : "Lease expired"}
                 </Badge>
               )}
+              <Button className="bg-white text-slate-900 hover:bg-slate-100" onClick={()=>setActiveTab("maintenance")}><Wrench size={16}/>Request repair</Button>
               {data?.payPath && (
                 <Link href={data.payPath}>
-                  <Button size="sm" className="font-bold gap-1.5" style={{ background: ACCENT, color: "#3A2410" }}>
+                  <Button size="sm" className="font-bold gap-1.5" style={{ background: ACCENT, color:"white" }}>
                     <CreditCard className="h-3.5 w-3.5" /> Pay Rent Now
                   </Button>
                 </Link>
@@ -236,13 +241,14 @@ export default function TenantDashboard() {
           </div>
         </div>
 
+        {!data?.payPath&&<p className="rounded-xl border bg-white text-slate-700 px-4 py-3 mb-4 text-sm">Online payments aren’t available for this rental yet. Contact your property manager about how to pay. You can still submit repairs below.</p>}
         {/* Tabs */}
-        <div className="flex gap-1 bg-gray-100 rounded-2xl p-1 mb-6 w-fit">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1 bg-slate-100 rounded-2xl p-1 mb-6">
           {tabs.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => setActiveTab(id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${activeTab === id ? "bg-white shadow-sm text-gray-900" : "text-gray-500 hover:text-gray-700"}`}
+              className={`flex items-center justify-center gap-1 px-2 sm:px-4 py-3 rounded-xl text-sm font-semibold transition-all ${activeTab === id ? "bg-white shadow-sm text-gray-900" : "text-gray-500 hover:text-gray-700"}`}
             >
               <Icon className="h-4 w-4" /> {label}
             </button>
@@ -260,18 +266,18 @@ export default function TenantDashboard() {
                 </div>
                 <div>
                   <div className="font-black text-gray-900">Monthly Rent</div>
-                  <div className="text-xs text-gray-400">Due on the 1st</div>
+                  <div className="text-xs text-gray-400">{data?.nextDue?"Next scheduled date · "+data.nextDue:"See your lease for the due date"}</div>
                 </div>
               </div>
               <div className="text-3xl font-black text-gray-900 mb-1">
                 {tenant?.monthlyRentCents ? formatCents(tenant.monthlyRentCents) : "—"}
               </div>
               {lastPayment && (
-                <p className="text-xs text-gray-400">Last paid: {formatDate(lastPayment.createdAt)}</p>
+                <p className="text-xs text-gray-400">Last paid: {formatDate(lastPayment.paidAt??lastPayment.createdAt)}</p>
               )}
               {data?.payPath && (
                 <Link href={data.payPath}>
-                  <Button className="w-full mt-4 font-bold gap-2" style={{ background: ACCENT, color: "#3A2410" }}>
+                  <Button className="w-full mt-4 font-bold gap-2" style={{ background: ACCENT, color:"white" }}>
                     <CreditCard className="h-4 w-4" /> Pay Rent
                   </Button>
                 </Link>
@@ -286,7 +292,7 @@ export default function TenantDashboard() {
                 </div>
                 <div>
                   <div className="font-black text-gray-900">Total Paid</div>
-                  <div className="text-xs text-gray-400">All time via Keycove</div>
+                  <div className="text-xs text-gray-400">Recorded online payments</div>
                 </div>
               </div>
               <div className="text-3xl font-black text-gray-900 mb-1">{formatCents(totalPaid)}</div>
@@ -322,27 +328,9 @@ export default function TenantDashboard() {
               </div>
             </div>
 
-            {/* Security info card */}
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 md:col-span-2 lg:col-span-3">
-              <div className="flex items-center gap-3 mb-4">
-                <Shield className="h-5 w-5" style={{ color: ACCENT }} />
-                <h3 className="font-black text-gray-900">Secure Payments via Keycove</h3>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {[
-                  { icon: CheckCircle2, title: "ACH Bank Transfer", desc: "Free for you — your landlord's Pro plan covers all ACH processing fees.", color: "text-green-600" },
-                  { icon: CreditCard, title: "Card Payments", desc: "Pay with any major credit or debit card. Processed securely by Stripe.", color: "text-blue-600" },
-                  { icon: Receipt, title: "Automatic Receipts", desc: "Every payment generates a receipt sent to your email automatically.", color: "text-purple-600" },
-                ].map(({ icon: Icon, title, desc, color }) => (
-                  <div key={title} className="flex gap-3">
-                    <Icon className={`h-5 w-5 shrink-0 mt-0.5 ${color}`} />
-                    <div>
-                      <div className="font-semibold text-sm text-gray-900">{title}</div>
-                      <div className="text-xs text-gray-500 leading-relaxed">{desc}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <div className="rounded-2xl bg-white border p-6 md:col-span-2 lg:col-span-3">
+              <div className="flex justify-between gap-3 flex-wrap"><h3 className="font-bold">Recent repairs</h3><button onClick={()=>setActiveTab("maintenance")} className="text-sm font-semibold text-indigo-700">View requests →</button></div>
+              {data?.repairs?.length?data.repairs.slice(0,3).map(r=><div key={r.id} className="flex gap-3 justify-between border-t mt-3 pt-3 text-sm"><span className="break-words min-w-0">{r.title}</span><span className="capitalize text-slate-600 shrink-0">{r.status?.replaceAll("_"," ")}</span></div>):<p className="text-sm text-slate-500 mt-2">You have no repair requests on file.</p>}
             </div>
           </div>
         )}
@@ -378,11 +366,11 @@ export default function TenantDashboard() {
             </div>
           )}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+            <div className="p-5 border-b border-gray-100 flex flex-wrap gap-2 items-center justify-between">
               <h2 className="font-black text-gray-900 text-xl">Payment History</h2>
               {data?.payPath && (
                 <Link href={data.payPath}>
-                  <Button size="sm" className="font-bold gap-1.5" style={{ background: ACCENT, color: "#3A2410" }}>
+                  <Button size="sm" className="font-bold gap-1.5" style={{ background: ACCENT, color:"white" }}>
                     <CreditCard className="h-3.5 w-3.5" /> Make a Payment
                   </Button>
                 </Link>
@@ -407,7 +395,7 @@ export default function TenantDashboard() {
                       </div>
                       <div>
                         <div className="font-semibold text-gray-900 text-sm">Rent Payment</div>
-                        <div className="text-xs text-gray-400">{formatDate(p.createdAt)}</div>
+                        <div className="text-xs text-gray-400">{formatDate(p.paidAt??p.createdAt)}</div>
                       </div>
                     </div>
                     <div className="text-right">
@@ -427,12 +415,13 @@ export default function TenantDashboard() {
         {/* Maintenance Tab */}
         {activeTab === "maintenance" && (
           <div className="max-w-2xl">
+            {!!data?.repairs?.length&&<div className="mb-5 rounded-2xl bg-white border p-5"><h2 className="font-bold mb-2">Your repair requests</h2>{data.repairs.map(r=><div key={r.id} className="flex flex-wrap justify-between items-center gap-2 border-t py-3"><div className="min-w-0"><p className="text-sm font-semibold break-words">{r.title}</p><p className="text-xs text-slate-500">#{r.id} · Updated {formatDate(r.updated)}</p></div><Badge variant="secondary" className="capitalize">{r.status?.replaceAll("_"," ")}</Badge></div>)}</div>}
             {maintenanceSubmitted && (
               <div className="mb-5 p-4 rounded-xl bg-green-50 border border-green-200 flex items-center gap-3">
                 <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
                 <div>
                   <div className="font-semibold text-green-800">Request submitted!</div>
-                  <div className="text-sm text-green-700">Your landlord and any assigned contractor have been notified by email.</div>
+                  <div className="text-sm text-green-700">Track its progress below.</div>
                 </div>
               </div>
             )}
@@ -440,14 +429,14 @@ export default function TenantDashboard() {
               <h2 className="font-black text-gray-900 text-xl mb-1 flex items-center gap-2">
                 <Wrench className="h-5 w-5" style={{ color: BRAND }} /> Submit a Maintenance Request
               </h2>
-              <p className="text-sm text-gray-500 mb-6">Describe the issue and we'll notify your property manager immediately. If a contractor is available, they'll be automatically assigned.</p>
+              <p className="text-sm text-gray-500 mb-6">Include the location and when you first noticed the problem. Leave out access codes and other private details.</p>
               <form onSubmit={handleMaintenanceSubmit} className="space-y-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1.5">Issue Title <span className="text-red-500">*</span></label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Leaking faucet in kitchen"
+                    maxLength={250} placeholder="e.g. Leaking faucet in kitchen"
                     value={maintenanceForm.title}
                     onChange={e => setMaintenanceForm(f => ({ ...f, title: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -503,7 +492,7 @@ export default function TenantDashboard() {
                   <textarea
                     rows={4}
                     placeholder="Provide as much detail as possible about the issue..."
-                    value={maintenanceForm.description}
+                    maxLength={4000} value={maintenanceForm.description}
                     onChange={e => setMaintenanceForm(f => ({ ...f, description: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
                   />
@@ -562,7 +551,7 @@ export default function TenantDashboard() {
                   <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2">
                     <AlertCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
                     <p className="text-xs text-red-700 font-medium">
-                      Emergency requests are sent immediately. If there's a safety risk, also call 911 or your local emergency services.
+                      Do not wait for a portal reply in an emergency. If there's a safety risk, also call 911 or your local emergency services.
                     </p>
                   </div>
                 )}
@@ -694,7 +683,7 @@ export default function TenantDashboard() {
                 ].map(({ label, value }) => (
                   <div key={label} className="flex justify-between items-center py-2 border-b border-gray-50 last:border-0">
                     <span className="text-sm text-gray-500 font-medium">{label}</span>
-                    <span className="text-sm font-bold text-gray-900">{value}</span>
+                    <span className="text-sm font-bold text-gray-900 break-all min-w-0 text-right">{value}</span>
                   </div>
                 ))}
               </div>
@@ -703,17 +692,11 @@ export default function TenantDashboard() {
               <h3 className="font-black text-gray-900 mb-5 flex items-center gap-2">
                 <Building2 className="h-5 w-5" style={{ color: BRAND }} /> Contact Your Landlord
               </h3>
-              <p className="text-sm text-gray-500 mb-5">Need to reach your property manager? Use the contact info below or submit a maintenance request.</p>
-              <div className="space-y-3">
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50">
-                  <Mail className="h-4 w-4 text-gray-400" />
-                  <span className="text-sm text-gray-700">Contact via Keycove portal</span>
-                </div>
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50">
-                  <Phone className="h-4 w-4 text-gray-400" />
-                  <span className="text-sm text-gray-700">Phone: Contact your landlord directly</span>
-                </div>
-              </div>
+              <p className="text-sm text-gray-600 mb-4">Send a non-urgent question. Replies go to your sign-in email. Use Maintenance to track repairs.</p>
+              <label className="text-sm font-semibold">Message
+                <textarea placeholder="Ask about your rental…" value={note} onChange={e=>setNote(e.target.value)} rows={4} maxLength={1500} className="block border rounded-xl p-3 text-sm w-full mt-2 mb-3"/>
+              </label>
+              <Button disabled={note.trim().length<5||contact.isPending} onClick={()=>{if(confirm("Email this message to your property manager?"))contact.mutate({sessionToken,message:note})}}><Mail size={16}/> Send message</Button>
               {tenant?.listingId && (
                 <Link href={`/listing/${tenant.listingId}`}>
                   <Button variant="outline" className="w-full mt-4 gap-2 font-semibold">

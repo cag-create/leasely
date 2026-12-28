@@ -103,8 +103,9 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0a0a0a] px-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#14274b] to-[#101733] px-4 py-8">
       <div className="w-full max-w-md">
+        <Link href="/tenant/login" className="block text-center mb-5 text-indigo-100 text-sm underline underline-offset-4">Renting a home? Open tenant sign-in →</Link>
         {/* Logo — links back to marketing site */}
         <div className="flex justify-center mb-8">
           <Link href="/" aria-label="Back to Keycove home" className="hover:opacity-80 transition-opacity">
@@ -171,7 +172,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword(v => !v)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-white/40 hover:text-white/80 transition-colors"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-white/70 hover:text-white/80 transition-colors"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -230,14 +231,14 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={handleResendVerification}
-                className="text-xs text-white/40 hover:text-white/70 underline"
+                className="text-xs text-white/70 hover:text-white/70 underline"
               >
                 Didn't get a verification email? Resend it
               </button>
             </div>
           )}
 
-          <div className="mt-5 text-center text-sm text-white/40">
+          <div className="mt-5 text-center text-sm text-white/70">
             {mode === "login" ? (
               <>
                 Don't have an account?{" "}

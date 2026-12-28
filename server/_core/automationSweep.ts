@@ -91,6 +91,9 @@ export async function runAutomationSweep(): Promise<{ checks: SweepCheck[]; ok: 
       // events silently never reach the app. Fail loudly if it drifts.
       const want = new URL(APP_URL).host;
       if (new URL(ep.url).host !== want) throw new Error(`webhook host ${new URL(ep.url).host} ≠ app host ${want} — Stripe events won't be delivered`);
+      for(const event of ["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed","customer.subscription.deleted","customer.subscription.updated","invoice.paid","invoice.payment_failed"]){
+        if(!ep.enabled_events.some(e=>e==="*"||e===event))throw new Error("Missing Stripe notification: "+event);
+      }
       return ep.url;
     }),
 

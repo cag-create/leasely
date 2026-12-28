@@ -1,3 +1,4 @@
+import {recordCheckout} from "./rentSettlement";
 /**
  * Stripe Webhook Handler
  * Wires checkout.session.completed → auto-provision Pro tier
@@ -12,7 +13,7 @@ import {
   createNotification,
 } from "./db";
 import { sendEmail } from "./_core/email";
-import { paymentRecords, userSubscriptions, affiliates, affiliateReferrals, leaseAgreements } from "../drizzle/schema";
+import { userSubscriptions, affiliates, affiliateReferrals, leaseAgreements } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
 function getStripe(): Stripe | null {
@@ -81,15 +82,7 @@ export function registerStripeWebhook(app: Express) {
             const session = event.data.object as Stripe.Checkout.Session;
             if(session.metadata?.leaselyPaymentId){
               const status=rentResult(session.payment_status,event.type);
-              if(status){
-                const db=await getDb();
-                if(!db)throw new Error("Database unavailable");
-                const payment=paymentRecords;
-                await db.update(payment).set({status,paidAt:status==="paid"?new Date(event.created*1000):null,
-                  stripePaymentIntentId:typeof session.payment_intent==="string"?session.payment_intent:session.payment_intent?.id})
-                  .where(and(eq(payment.id,Number(session.metadata.leaselyPaymentId)),eq(payment.status,"pending"),
-                    eq(payment.stripeCheckoutSessionId,session.id),eq(payment.amountCents,session.amount_total??-1)));
-              }
+              if(status)await recordCheckout(session,status,new Date(event.created*1000));
               break;
             }
             if(session.payment_status!=="paid")break;

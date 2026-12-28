@@ -1,3 +1,4 @@
+import {remaining} from "../portalAccess";
 /**
  * Overdue-rent reminder scheduler.
  *
@@ -96,7 +97,7 @@ function gentleReminder(ctx: ReminderCtx): string {
     </table>
     <p style="margin:0 0 16px">If you've already paid (Zelle, check, etc.), please reply so your landlord can mark it received. If not, sign in to your tenant portal to pay online.</p>
     <p style="text-align:center;margin:24px 0">
-      <a href="${process.env.APP_URL ?? "https://keycove.net"}/tenant-portal/signin"
+      <a href="${process.env.APP_URL ?? "https://keycove.net"}/tenant/login"
          style="background:${ACCENT};color:white;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:bold;display:inline-block">
         Open Tenant Portal
       </a>
@@ -123,7 +124,7 @@ function firmReminder(ctx: ReminderCtx): string {
     </table>
     <p style="margin:0 0 16px">Please pay as soon as possible to avoid further late fees. If you've already paid off-platform, reply to this email so your landlord can mark it received.</p>
     <p style="text-align:center;margin:24px 0">
-      <a href="${process.env.APP_URL ?? "https://keycove.net"}/tenant-portal/signin"
+      <a href="${process.env.APP_URL ?? "https://keycove.net"}/tenant/login"
          style="background:${ACCENT};color:white;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:bold;display:inline-block">
         Pay Rent Now
       </a>
@@ -150,7 +151,7 @@ function overdueNotice(ctx: ReminderCtx): string {
     </table>
     <p style="margin:0 0 16px"><strong>To avoid further action</strong>, please pay or contact your landlord directly to arrange payment.</p>
     <p style="text-align:center;margin:24px 0">
-      <a href="${process.env.APP_URL ?? "https://keycove.net"}/tenant-portal/signin"
+      <a href="${process.env.APP_URL ?? "https://keycove.net"}/tenant/login"
          style="background:${ACCENT};color:white;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:bold;display:inline-block">
         Pay Outstanding Balance
       </a>
@@ -217,7 +218,7 @@ export async function runRentReminderSweep(): Promise<{ sent: number; markedLate
       if (pmt.status === "pending") {
         await db.update(rentPayments)
           .set({ status: "late" })
-          .where(eq(rentPayments.id, pmt.id));
+          .where(and(eq(rentPayments.id,pmt.id),eq(rentPayments.status,"pending")));
         markedLate++;
       }
 
@@ -234,7 +235,12 @@ export async function runRentReminderSweep(): Promise<{ sent: number; markedLate
         .where(eq(leaseAgreements.id, pmt.leaseAgreementId))
         .limit(1);
       const lease = leaseRows[0];
-      if (!lease) continue;
+      if(!lease||lease.landlordUserId!==pmt.landlordUserId||lease.tenantEmail.toLowerCase()!==pmt.tenantEmail.toLowerCase()||!["active","signed","paid","awaiting_payment"].includes(lease.status))continue;
+      const {rent,fee}=remaining(pmt);
+      if(rent+fee===0)continue;
+      if(pmt.lastReminderSentAt&&Date.now()-pmt.lastReminderSentAt.getTime()<23*3600000)continue;
+      const [current]=await db.select().from(rentPayments).where(eq(rentPayments.id,pmt.id)).limit(1);
+      if(!current||!OPEN_STATUSES.some(s=>s===current.status)||current.paidAmountCents!==pmt.paidAmountCents||current.remindersSentCount!==pmt.remindersSentCount)continue;
 
       let landlordEmail: string | undefined;
       let landlordName: string | undefined;
@@ -252,7 +258,7 @@ export async function runRentReminderSweep(): Promise<{ sent: number; markedLate
         tenantName: lease.tenantName,
         tenantEmail: pmt.tenantEmail,
         propertyAddress: lease.propertyAddress,
-        amountCents: pmt.amountCents,
+        amountCents: rent+fee,
         dueDate: pmt.dueDate,
         periodMonth: pmt.periodMonth,
         daysOverdue,

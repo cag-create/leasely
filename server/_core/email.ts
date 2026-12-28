@@ -58,6 +58,7 @@ export async function sendEmail(payload: EmailPayload): Promise<boolean> {
         Accept: "application/json",
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(9000),
     });
 
     if (!res.ok) {
@@ -72,6 +73,9 @@ export async function sendEmail(payload: EmailPayload): Promise<boolean> {
   }
 }
 
+function escapeField(value:string){
+ return value.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+}
 // ─── Template helpers ────────────────────────────────────────────────────────
 
 export function workOrderDispatchEmail(opts: {
@@ -136,17 +140,16 @@ export function tenantMaintenanceConfirmEmail(opts: {
     <h1 style="color:white;margin:0;font-size:20px">Maintenance Request Received — Keycove</h1>
   </div>
   <div style="background:#f9fafb;padding:24px;border:1px solid #e5e7eb;border-radius:0 0 10px 10px">
-    <p style="margin:0 0 16px">Hi ${opts.tenantName},</p>
+    <p style="margin:0 0 16px">Hi ${escapeField(opts.tenantName??"")},</p>
     <p style="margin:0 0 16px">
-      We've received your maintenance request and your property manager has been notified.
-      You'll be updated as it's assigned and resolved.
+      Your request is saved. Open Maintenance in your tenant portal to track its status.
     </p>
 
     <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
       <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280;width:120px">Issue</td>
-          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${opts.issueTitle}</td></tr>
+          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${escapeField(opts.issueTitle??"")}</td></tr>
       <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280">Property</td>
-          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb">${opts.propertyAddress}</td></tr>
+          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb">${escapeField(opts.propertyAddress??"")}</td></tr>
       <tr><td style="padding:8px 0;color:#6b7280">Priority</td>
           <td style="padding:8px 0;font-weight:600;text-transform:capitalize">${opts.priority}</td></tr>
     </table>
@@ -172,16 +175,16 @@ export function landlordMaintenanceAlertEmail(opts: {
     <h1 style="color:white;margin:0;font-size:20px">New Maintenance Request — Keycove</h1>
   </div>
   <div style="background:#f9fafb;padding:24px;border:1px solid #e5e7eb;border-radius:0 0 10px 10px">
-    <p style="margin:0 0 16px">Hi${opts.landlordName ? ` ${opts.landlordName}` : ""},</p>
+    <p style="margin:0 0 16px">Hi${opts.landlordName ? ` ${escapeField(opts.landlordName??"")}` : ""},</p>
     <p style="margin:0 0 16px">
-      Your tenant <strong>${opts.tenantName}</strong>${opts.tenantEmail ? ` (${opts.tenantEmail})` : ""} has submitted a maintenance request.
+      Your tenant <strong>${escapeField(opts.tenantName??"")}</strong>${opts.tenantEmail ? ` (${escapeField(opts.tenantEmail??"")})` : ""} has submitted a maintenance request.
     </p>
 
     <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
       <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280;width:120px">Property</td>
-          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${opts.propertyAddress}</td></tr>
+          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${escapeField(opts.propertyAddress??"")}</td></tr>
       <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280">Issue</td>
-          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${opts.issueTitle}</td></tr>
+          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${escapeField(opts.issueTitle??"")}</td></tr>
       <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280">Priority</td>
           <td style="padding:8px 0;border-bottom:1px solid #e5e7eb">
             <span style="background:${opts.priority === "emergency" ? "#fee2e2" : opts.priority === "high" ? "#ffedd5" : "#dbeafe"};
@@ -191,7 +194,7 @@ export function landlordMaintenanceAlertEmail(opts: {
             </span>
           </td></tr>
       ${opts.description ? `<tr><td style="padding:8px 0;color:#6b7280;vertical-align:top">Details</td>
-          <td style="padding:8px 0">${opts.description}</td></tr>` : ""}
+          <td style="padding:8px 0">${escapeField(opts.description??"")}</td></tr>` : ""}
     </table>
 
     <a href="${opts.dashboardUrl}"
@@ -387,7 +390,7 @@ export function vendorDispatchRequestEmail(opts: {
     ? `<div style="margin:16px 0">
         <p style="margin:0 0 8px;font-weight:600;color:#374151">Photos:</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${opts.photos.slice(0, 4).map(url => `<img src="${url}" style="width:140px;height:100px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb" />`).join("")}
+          ${opts.photos.slice(0, 4).map(url => `<img src="${escapeField(url)}" style="width:140px;height:100px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb" />`).join("")}
         </div>
        </div>`
     : "";
@@ -406,13 +409,13 @@ export function vendorDispatchRequestEmail(opts: {
   </div>
   <div style="background:#f9fafb;padding:24px;border:1px solid #e5e7eb;border-radius:0 0 10px 10px">
     ${emergencyBanner}
-    <p style="margin:0 0 16px">Hi ${opts.vendorName},</p>
+    <p style="margin:0 0 16px">Hi ${escapeField(opts.vendorName??"")},</p>
     <p style="margin:0 0 16px">A landlord on <strong>Keycove</strong> is requesting your services. Review the details and submit your available time slot and quote.</p>
     <table style="width:100%;border-collapse:collapse;margin-bottom:16px">
       <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280;width:120px">Property</td>
-          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${opts.propertyAddress}</td></tr>
+          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${escapeField(opts.propertyAddress??"")}</td></tr>
       <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280">Issue</td>
-          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${opts.issueTitle}</td></tr>
+          <td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:600">${escapeField(opts.issueTitle??"")}</td></tr>
       <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280">Priority</td>
           <td style="padding:8px 0;border-bottom:1px solid #e5e7eb">
             <span style="background:${opts.priority === "emergency" ? "#fee2e2" : opts.priority === "high" ? "#ffedd5" : "#dbeafe"};
@@ -420,7 +423,7 @@ export function vendorDispatchRequestEmail(opts: {
                          padding:2px 10px;border-radius:20px;font-size:12px;font-weight:600;text-transform:uppercase">${opts.priority}</span>
           </td></tr>
       ${opts.description ? `<tr><td style="padding:8px 0;color:#6b7280;vertical-align:top">Details</td>
-          <td style="padding:8px 0">${opts.description}</td></tr>` : ""}
+          <td style="padding:8px 0">${escapeField(opts.description??"")}</td></tr>` : ""}
     </table>
     ${photoSection}
     <a href="${opts.responseUrl}"

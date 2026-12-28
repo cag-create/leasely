@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState,useEffect,useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useLocation, Link } from "wouter";
@@ -458,6 +458,14 @@ export default function Leases() {
     enabled: isAuthenticated,
     retry: false,
   });
+  const focus=useRef(Number(new URLSearchParams(window.location.search).get("focus")));
+  useEffect(()=>{
+    if(!focus.current||!leases)return;
+    const target=leases.find(row=>row.id===focus.current);
+    if(target)setSelectedLease(target);
+    focus.current=0;
+  },[leases]);
+
 
   // Arrears summary — drives the red banner at the top of the page.
   const { data: arrears } = (trpc as any).leases.arrearsByLandlord.useQuery(undefined, {
@@ -628,7 +636,7 @@ export default function Leases() {
     <DashboardLayout>
       <div className="max-w-7xl mx-auto px-4 py-8">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
               <FileText className="w-8 h-8 text-[#1B2B5E]" />
@@ -636,7 +644,7 @@ export default function Leases() {
             </h1>
             <p className="text-gray-500 mt-1">Built-in {approvedStatesShort()} leases or upload your own — create, send, and track e-signatures</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             <Link href="/move-to-keycove">
               <Button variant="outline" className="gap-2">
                 <Upload className="w-4 h-4" /> Import Tenants
