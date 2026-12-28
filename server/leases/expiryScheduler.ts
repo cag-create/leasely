@@ -1,3 +1,4 @@
+import {standalone,redrockClient} from "../redrock";
 import { cancellationAccount } from "../directRent";
 /**
  * Daily lease-expiry sweeper.
@@ -66,7 +67,7 @@ export async function runLeaseExpirySweep(): Promise<{ expired: number; subsCanc
 
   if (stale.length === 0) return { expired: 0, subsCanceled: 0, errors: 0 };
 
-  const stripe = getStripe();
+  const stripe = standalone()?(await redrockClient()).stripe:getStripe();
   let expired = 0;
   let subsCanceled = 0;
   let errors = 0;

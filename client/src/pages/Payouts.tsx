@@ -84,7 +84,7 @@ export default function Payouts() {
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Rent deposits</p>
             <h2 className="text-xl font-bold text-slate-900">Red Rock Property Group</h2>
             {isActive ? <>
-              <p className="text-emerald-700">Stripe payments and payouts enabled · ending {status?.accountId?.slice(-4)}</p>
+              <p className="text-emerald-700">{owner.data.standalone?"Standalone Redrock":"Stripe Connect"} · payments and payouts enabled · ending {status?.accountId?.slice(-4)}</p>
               <a href="https://dashboard.stripe.com/" className="underline">Manage deposits in Stripe</a>
             </> : <>
               <p className="text-sm text-slate-700">Online rent collection is paused. Use your existing Red Rock Stripe account. Stripe will process rent directly on this account. Keycove collects no platform fee.</p>

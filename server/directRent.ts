@@ -1,6 +1,11 @@
+import { standalone, blocked, directConfig } from "./redrock";
 import { TRPCError } from "@trpc/server";
 import { getUserById, getUserSubscription } from "./db";
-import { rentProfileEmail, isPlatformOwner, existingAccountConfig } from "./ownerStripe";
+import {
+  rentProfileEmail,
+  isPlatformOwner,
+  existingAccountConfig,
+} from "./ownerStripe";
 
 export async function rentAccount(userId: number, accountId: string) {
   if (!process.env.OWNER_EMAIL)
@@ -10,6 +15,15 @@ export async function rentAccount(userId: number, accountId: string) {
     });
   const user = await getUserById(userId);
   if (!user) throw new TRPCError({ code: "NOT_FOUND" });
+  if (standalone()) {
+    if (
+      !isPlatformOwner(user) ||
+      !user.emailVerified ||
+      accountId !== directConfig().target
+    )
+      throw blocked();
+    return {};
+  }
   if (
     !isPlatformOwner(user) &&
     !rentProfileEmail(user.email) &&
@@ -31,6 +45,11 @@ export async function rentAccount(userId: number, accountId: string) {
 export async function cancellationAccount(userId: number) {
   const user = await getUserById(userId);
   if (!user) throw new Error("Missing landlord");
+  if (standalone()) {
+    const sub = await getUserSubscription(userId);
+    if (!sub?.stripeConnectAccountId) throw blocked();
+    return rentAccount(userId, sub.stripeConnectAccountId);
+  }
   if (!isPlatformOwner(user)) return undefined;
   const sub = await getUserSubscription(userId);
   if (

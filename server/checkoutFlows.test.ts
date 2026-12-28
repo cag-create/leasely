@@ -13,6 +13,17 @@ const create = vi.hoisted(() =>
 vi.mock("stripe", () => ({
   default: class {
     checkout = { sessions: { create } };
+    accounts = {
+      retrieve: async () => ({
+        id: "acct_RedRock",
+        charges_enabled: true,
+        payouts_enabled: true,
+        capabilities: {
+          card_payments: "active",
+          us_bank_account_ach_payments: "active",
+        },
+      }),
+    };
   },
 }));
 const caller = appRouter.createCaller({
@@ -130,6 +141,47 @@ it("charges Red Rock directly without transfers or app fees and fails closed on 
   expect(create).toHaveBeenCalledWith(
     expect.objectContaining({ mode: "payment" }),
     { stripeAccount: "acct_RedRock" }
+  );
+  expect(create.mock.calls[0][0].payment_intent_data).not.toHaveProperty(
+    "application_fee_amount"
+  );
+  expect(create.mock.calls[0][0].payment_intent_data).not.toHaveProperty(
+    "transfer_data"
+  );
+});
+
+it("standalone Redrock checkout requires a restricted key, uses no platform account header, and never falls back", async () => {
+  setup();
+  vi.mocked(db.getUserById).mockResolvedValue({
+    role: "admin",
+    email: "owner@example.org",
+    emailVerified: 1,
+  } as any);
+  vi.mocked(db.getUserSubscription).mockResolvedValue({
+    tier: "paid",
+    stripeConnectStatus: "active",
+    stripeConnectAccountId: "acct_RedRock",
+  } as any);
+  vi.stubEnv("REDROCK_STANDALONE", "1")
+    .stubEnv("REDROCK_STRIPE_ACCOUNT_ID", "acct_RedRock")
+    .stubEnv("STRIPE_SECRET_KEY", undefined);
+  const { token } = await caller.crm.getRentLink({ crmTenantId: 7 });
+  const pay = () =>
+    caller.marketplace.createCrmRentPaymentSession({
+      token,
+      amountDollars: 1500,
+      rentPeriodId: 8,
+    });
+  await expect(pay()).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  expect(create).not.toHaveBeenCalled();
+  vi.stubEnv("REDROCK_WEBHOOK_SECRET", "whsec_fixture").stubEnv(
+    "REDROCK_STRIPE_SECRET_KEY",
+    "rk_live_fixture"
+  );
+  await pay();
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ mode: "payment" }),
+    {}
   );
   expect(create.mock.calls[0][0].payment_intent_data).not.toHaveProperty(
     "application_fee_amount"

@@ -1,3 +1,4 @@
+import {standalone} from "../redrock";
 import { registerOwnerStripe } from "../ownerStripe";
 import "dotenv/config";
 import express from "express";
@@ -284,8 +285,7 @@ async function startServer() {
     const required = [
       "JWT_SECRET",
       "DATABASE_URL",
-      "STRIPE_SECRET_KEY",
-      "STRIPE_WEBHOOK_SECRET",
+      ...(standalone()?["REDROCK_STRIPE_SECRET_KEY","REDROCK_WEBHOOK_SECRET","REDROCK_STRIPE_ACCOUNT_ID"]:["STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET"]),
       "BREVO_API_KEY",
       "APP_URL",
     ];
@@ -309,7 +309,7 @@ async function startServer() {
         chat: "30 per min per IP",
       },
       helmet: { ok: true },
-      stripeWebhook: { ok: !!process.env.STRIPE_WEBHOOK_SECRET },
+      stripeWebhook: { ok: standalone()?!!process.env.REDROCK_WEBHOOK_SECRET:!!process.env.STRIPE_WEBHOOK_SECRET },
       ownerEmailConfigured: { ok: !!process.env.OWNER_EMAIL },
       nodeEnv: process.env.NODE_ENV ?? "development",
       timestamp: new Date().toISOString(),

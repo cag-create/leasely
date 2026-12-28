@@ -1,3 +1,4 @@
+import {NoteEditor,NoteSchedule} from "@/components/NoteSchedule";
 import { signStatement } from "@shared/buyers";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
@@ -82,6 +83,7 @@ export function ReceiveFile() {
           </>
         ) : (
           <>
+            {file.noteSchedule&&<NoteSchedule loan={JSON.parse(file.noteSchedule)}/>}
             {signed && (
               <p role="status">
                 Buyer signed · {new Date(signed).toLocaleString()}. Save your
@@ -320,6 +322,7 @@ export default function DealFiles() {
                 {f.category} · {offer?.title ?? lease?.address}
               </p>
               <h2 className="text-xl font-bold">{f.label}</h2>
+              {f.noteSchedule&&f.recipient&&<NoteSchedule loan={JSON.parse(f.noteSchedule)}/>}
               <Button
                 variant="outline"
                 disabled={download.isPending}
@@ -362,6 +365,8 @@ export default function DealFiles() {
                   className="space-y-3"
                   onSubmit={e => {
                     e.preventDefault();
+                    const rawLoan=new FormData(e.currentTarget).get("loan");
+                    if(rawLoan==="")return toast.error("Check your note terms.");
                     const buyer = recipients.find(
                       r =>
                         r.id ===
@@ -378,9 +383,10 @@ export default function DealFiles() {
                           "?"
                       )
                     )
-                      share.mutate({ id: f.id, email, buyer: buyer?.id });
+                      share.mutate({ id: f.id, email, buyer: buyer?.id,loan:rawLoan?JSON.parse(String(rawLoan)):undefined });
                   }}
                 >
+                  {offer&&<NoteEditor terms={offer.terms}/>}
                   {offer ? (
                     <label className="block">
                       Buyer for this listing

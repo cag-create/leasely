@@ -1760,6 +1760,7 @@ export const buyerRequests=mysqlTable("buyer_requests",{
 
 // Separate from executable leases. Only an explicit share grants recipient access.
 export const dealFiles=mysqlTable("deal_files",{
+ noteSchedule:text("noteSchedule"),
  requestId:int("requestId"),otpHash:varchar("otpHash",{length:64}),otpUntil:timestamp("otpUntil"),failures:int("failures").notNull().default(0),signedAt:timestamp("signedAt"),signature:text("signature"),signedContent:mediumtext("signedContent"),
  id:int("id").autoincrement().primaryKey(),
  owner:int("owner").notNull(),

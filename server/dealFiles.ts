@@ -1,3 +1,4 @@
+import {note,schedule} from "../shared/amortization";
 import { signing } from "./buyerSigning";
 import { offerSnapshot } from "../shared/buyers";
 import { PDFDocument } from "pdf-lib";
@@ -25,7 +26,7 @@ const missing = () =>
     message: "File unavailable or link expired.",
   });
 const fields = {
-  signedAt: f.signedAt,
+  signedAt: f.signedAt,noteSchedule:f.noteSchedule,
   id: f.id,
   label: f.label,
   lease: f.lease,
@@ -178,7 +179,7 @@ export const dealFiles = router({
       );
   }),
   share: pro
-    .input(z.object({ id, buyer: id.optional(), email: z.string().email() }))
+    .input(z.object({ id, loan:note.optional(), buyer: id.optional(), email: z.string().email() }))
     .mutation(async ({ ctx, input }) => {
       const db = await database(),
         owner = ctx.user.id;
@@ -227,11 +228,12 @@ export const dealFiles = router({
             message: "Invite this tenant to your portal first.",
           });
       } else throw missing();
+      if(input.loan){if(!file.offer)throw missing();schedule(input.loan)}
       const [changed] = await db
         .update(f)
         .set({
           recipient: input.email,
-          requestId: input.buyer ?? null,
+          requestId: input.buyer ?? null,noteSchedule:input.loan?JSON.stringify(input.loan):null,
           accessDigest,
           expires: file.offer ? new Date(Date.now() + 7 * 86400000) : null,
         })

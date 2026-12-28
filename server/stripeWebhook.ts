@@ -1,3 +1,4 @@
+import {eventPath,standalone,accountEvent} from "./redrock";
 import {advanceMoveIn} from "./db";
 import {canCollect} from "./moveInGate";
 import {validRentEvent} from "./directRent";
@@ -20,8 +21,8 @@ import { sendEmail } from "./_core/email";
 import { userSubscriptions, affiliates, affiliateReferrals, leaseAgreements } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 
-function getStripe(): Stripe | null {
-  const key = process.env.STRIPE_SECRET_KEY;
+function getStripe(native=false): Stripe | null {
+  const key = native?process.env.REDROCK_STRIPE_SECRET_KEY:process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
   return new Stripe(key, { apiVersion: "2026-02-25.clover" });
 }
@@ -29,7 +30,7 @@ function getStripe(): Stripe | null {
 export function registerStripeWebhook(app: Express) {
   // MUST use express.raw before express.json for signature verification
   app.post(
-    ["/api/stripe/webhook","/api/stripe/rent-events"],
+    ["/api/stripe/webhook","/api/stripe/rent-events",eventPath],
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (req: any, res: Response, next: any) => {
       // Only apply raw body parsing to this route
@@ -47,9 +48,11 @@ export function registerStripeWebhook(app: Express) {
       }
     },
     async (req: Request & { rawBody?: string }, res: Response) => {
-      const stripe = getStripe();
-      const direct = req.path === "/api/stripe/rent-events";
-      const webhookSecret = direct ? process.env.STRIPE_RENT_WEBHOOK_SECRET : process.env.STRIPE_WEBHOOK_SECRET;
+      const native=req.path===eventPath;
+      if(!native&&standalone())return res.status(410).end();
+      const stripe = getStripe(native);
+      const direct = native||req.path === "/api/stripe/rent-events";
+      const webhookSecret = native?process.env.REDROCK_WEBHOOK_SECRET:direct ? process.env.STRIPE_RENT_WEBHOOK_SECRET : process.env.STRIPE_WEBHOOK_SECRET;
 
       if (!stripe || !webhookSecret) {
         console.error("[Webhook] Stripe not configured");
@@ -71,7 +74,7 @@ export function registerStripeWebhook(app: Express) {
         return res.status(400).json({ error: `Webhook Error: ${msg}` });
       }
 
-      if (direct ? !validRentEvent(event.account,event.livemode) : !!event.account)
+      if (native ? !accountEvent(event.account,event.livemode) : direct ? !validRentEvent(event.account,event.livemode) : !!event.account)
         return res.json({ignored:true});
       // Handle test events
       if (event.id.startsWith("evt_test_")) {
@@ -79,6 +82,7 @@ export function registerStripeWebhook(app: Express) {
         return res.json({ verified: true });
       }
 
+      if(native&&!standalone())return res.json({staged:true});
       console.log(`[Webhook] Event: ${event.type} | ID: ${event.id}`);
 
       try {
@@ -97,7 +101,7 @@ export function registerStripeWebhook(app: Express) {
               const lease=await getLeaseById(Number(session.metadata.leaselyLeaseId));
               if(!lease || !canCollect(lease) || session.metadata.moveInOwner!==String(lease.landlordUserId))break;
               const account=(await getUserSubscription(lease.landlordUserId))?.stripeConnectAccountId;
-              if(!account || (direct ? account!==event.account : account===process.env.REDROCK_STRIPE_ACCOUNT_ID))break;
+              if(!account || (native?account!==process.env.REDROCK_STRIPE_ACCOUNT_ID:direct ? account!==event.account : account===process.env.REDROCK_STRIPE_ACCOUNT_ID))break;
               const subscription=typeof session.subscription==="string"?session.subscription:session.subscription?.id;
               if(!subscription || (lease.stripeSubscriptionId&&lease.stripeSubscriptionId!==subscription))break;
               if(session.mode!=="subscription" || session.currency!=="usd" ||

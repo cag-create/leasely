@@ -1,3 +1,4 @@
+import {standalone,eventPath,redrockClient} from "../redrock";
 /**
  * Automation health sweep.
  *
@@ -37,7 +38,7 @@ const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
 function stripeFor(key: string | undefined): Stripe | null {
   return key ? new Stripe(key, { apiVersion: "2025-01-27.acacia" as any }) : null;
 }
-const getStripe = () => stripeFor(process.env.STRIPE_SECRET_KEY);
+const getStripe = () => stripeFor(standalone()?process.env.REDROCK_STRIPE_SECRET_KEY:process.env.STRIPE_SECRET_KEY);
 const getCbpStripe = () => stripeFor(process.env.CBP_STRIPE_SECRET_KEY);
 
 export type SweepCheck = { stage: string; name: string; ok: boolean; detail: string };
@@ -64,7 +65,8 @@ export async function runAutomationSweep(): Promise<{ checks: SweepCheck[]; ok: 
     }),
 
     // ── Lease signing + deposit link ─────────────────────────────────────
-    run("Lease/Deposit", "Stripe key + Pro/setup prices active", async () => {
+    run("Lease/Deposit", standalone()?"Redrock charges and payouts":"Stripe key + Pro/setup prices active", async () => {
+      if(standalone()){await redrockClient();return "Redrock verified"}
       const s = getStripe();
       if (!s) throw new Error("STRIPE_SECRET_KEY missing");
       const proId = process.env.STRIPE_PRO_PRICE_ID;
@@ -84,7 +86,7 @@ export async function runAutomationSweep(): Promise<{ checks: SweepCheck[]; ok: 
       const s = getStripe();
       if (!s) throw new Error("no Stripe key");
       const eps = await s.webhookEndpoints.list({ limit: 30 });
-      const ep = eps.data.find(e => e.url.includes("/api/stripe/webhook"));
+      const ep = eps.data.find(e => standalone()?e.url===new URL(eventPath,APP_URL).href:e.url.includes("/api/stripe/webhook"));
       if (!ep) throw new Error("no keycove.net/api/stripe/webhook endpoint");
       if (ep.status !== "enabled") throw new Error(`webhook status=${ep.status}`);
       // Guard: a stale webhook host (e.g. after a domain move) means Stripe
@@ -108,7 +110,8 @@ export async function runAutomationSweep(): Promise<{ checks: SweepCheck[]; ok: 
     }),
 
     // ── Pro checkout / Connect payouts ───────────────────────────────────
-    run("Pro/Payouts", "Stripe Connect platform valid", async () => {
+    run("Pro/Payouts", standalone()?"Standalone rent":"Stripe Connect platform valid", async () => {
+      if(standalone()){await redrockClient();return "Redrock direct"}
       const s = getStripe();
       if (!s) throw new Error("no Stripe key");
       // Only a live Connect platform can list connected accounts — this catches

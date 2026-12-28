@@ -1,3 +1,4 @@
+import {standalone,redrockClient} from "./redrock";
 import {applicationKey,applicationListing,rentalAlert} from "./rentalAccess";
 import {rentalTerms} from "../shared/rentalTerms";
 import {censusLookup} from "./census";
@@ -213,6 +214,7 @@ import {
 } from "./db-extensions";
 
 function getStripe() {
+  if(standalone())return null;
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
   return new Stripe(key, { apiVersion: "2025-01-27.acacia" as any });
@@ -1495,13 +1497,18 @@ export const appRouter = router({
     }),
 
     ownerBanking: protectedProcedure.query(({ctx}) => isPlatformOwner(ctx.user)
-      ? {verified:Boolean(ctx.user.emailVerified), configured:!!existingAccountConfig()} : null),
+      ? {verified:Boolean(ctx.user.emailVerified), standalone:standalone(),configured:!!existingAccountConfig()} : null),
 
     getStripeConnectStatus: protectedProcedure.query(async ({ ctx }) => {
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid") return { status: "not_connected" as const, accountId: null };
       if (!sub.stripeConnectAccountId) return { status: "not_connected" as const, accountId: null };
 
+      if(standalone()){
+        await rentAccount(ctx.user.id,sub.stripeConnectAccountId);
+        const {account}=await redrockClient();
+        return {status:"active" as const,accountId:account.id,chargesEnabled:true,payoutsEnabled:true,canReplace:false};
+      }
       const stripe = getStripe();
       if (!stripe) return { status: (sub.stripeConnectStatus ?? "not_connected") as "not_connected" | "pending" | "active", accountId: sub.stripeConnectAccountId };
 
@@ -1554,7 +1561,7 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "Landlord has not set up payments" });
         }
         const direct = await rentAccount(listing.userId,sub.stripeConnectAccountId);
-        const stripe = getStripe();
+        const stripe = standalone()?(await redrockClient()).stripe:getStripe();
         if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured" });
 
         const amountCents = Math.round(input.amountDollars * 100);
@@ -1672,7 +1679,7 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "Landlord has not set up payments" });
         }
         const direct = await rentAccount(tenant.userId,sub.stripeConnectAccountId);
-        const stripe = getStripe();
+        const stripe = standalone()?(await redrockClient()).stripe:getStripe();
         if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured" });
 
         const property = await getCrmPropertyById(tenant.crmPropertyId, tenant.userId);
@@ -1833,6 +1840,11 @@ export const appRouter = router({
     getBankAccount: protectedProcedure.query(async ({ ctx }) => {
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid" || !sub.stripeConnectAccountId) return { connected: false as const };
+      if(standalone()){
+        await rentAccount(ctx.user.id,sub.stripeConnectAccountId);
+        const {account}=await redrockClient();
+        return {connected:true as const,accountId:account.id,chargesEnabled:true,payoutsEnabled:true,bank:null,payoutInterval:"standard"};
+      }
       const stripe = getStripe();
       if (!stripe) return { connected: false as const };
       try {
@@ -6164,7 +6176,7 @@ export const appRouter = router({
       if (input.status === "terminated" || input.status === "expired") {
         const existing = await getLeaseById(leaseId);
         if (existing && existing.landlordUserId === ctx.user.id && existing.stripeSubscriptionId) {
-          const stripe = getStripe();
+          const stripe = standalone()?(await redrockClient()).stripe:getStripe();
           if (stripe) {
             try {
               await stripe.subscriptions.cancel(existing.stripeSubscriptionId,{},await cancellationAccount(existing.landlordUserId));
@@ -6214,7 +6226,8 @@ export const appRouter = router({
         return { applied: false, deltaCents: 0, message: "Adjusted amount matches the normal rent — nothing to change." };
       }
 
-      const stripe = getStripe();
+      if(standalone())await cancellationAccount(lease.landlordUserId);
+      const stripe = standalone()?(await redrockClient()).stripe:getStripe();
       if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured" });
 
       const label = delta < 0
@@ -6398,7 +6411,7 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "Landlord has not set up payments yet — please contact them." });
         }
         const direct = await rentAccount(lease.landlordUserId,sub.stripeConnectAccountId);
-        const stripe = getStripe();
+        const stripe = standalone()?(await redrockClient()).stripe:getStripe();
         if (!stripe) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Stripe not configured" });
 
         const monthlyRentCents = lease.monthlyRent;

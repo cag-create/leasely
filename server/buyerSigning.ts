@@ -111,7 +111,7 @@ export const signing = {
       if (!change.affectedRows) throw invalid();
       return {
         session,
-        label: file.label,
+        label: file.label,noteSchedule:file.noteSchedule,
         content: file.signedContent ?? file.content,
         signedAt: file.signedAt,
         digest: hash(Buffer.from(file.content, "base64")),

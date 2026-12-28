@@ -1,3 +1,4 @@
+import {standalone} from "./redrock";
 import { randomBytes } from "node:crypto";
 import { parse } from "cookie";
 import type { Express } from "express";
@@ -47,6 +48,7 @@ export function replaceableSetup(
 }
 
 export function existingAccountConfig() {
+  if(standalone())return null;
   const client = process.env.STRIPE_CONNECT_CLIENT_ID;
   const target = process.env.REDROCK_STRIPE_ACCOUNT_ID;
   if (
