@@ -84,11 +84,11 @@ export function ProGate({ children, featureName = "this feature" }: ProGateProps
             <h1 className="text-xl font-bold text-foreground">Pro feature</h1>
             <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
               {featureName === "this feature" ? "This feature is" : `${featureName} is`} part of Keycove Pro.
-              Your account doesn't include Pro.
+              Your account includes one free public listing. <a href="/pro" className="underline">Explore Pro Portal</a>
             </p>
           </div>
           <Button variant="outline" asChild className="w-full">
-            <Link href="/app">Back</Link>
+            <Link href="/list-property">List a property for free</Link>
           </Button>
         </div>
       </div>

@@ -1,6 +1,87 @@
 import { listingSpeech, numberText } from "./listingSpeech";
 import { structures } from "./buyers";
+const partyFields = {
+  landlord_name: "Landlord name",
+  tenant_name: "Tenant name",
+  tenant_email: "Tenant email",
+  property_address: "Street address",
+  property_city: "City",
+  property_zip: "Zip code",
+  lease_start_date: "Start date",
+  lease_end_date: "End date",
+  monthly_rent: "Monthly rent",
+  security_deposit: "Security deposit",
+  rent_due_day: "Due day",
+  late_fee: "Late fee",
+};
+const issueFields = {
+  title: "Title",
+  description: "Description",
+  priority: "Priority",
+  category: "Category",
+};
 export const voiceFields = {
+  tenant: {
+    firstName: "First name",
+    lastName: "Last name",
+    email: "Email",
+    phone: "Phone",
+    moveInDate: "Move in date",
+    monthlyRent: "Monthly rent",
+    securityDeposit: "Security deposit",
+    notes: "Notes",
+  },
+  property: {
+    address: "Street address",
+    city: "City",
+    state: "State",
+    zip: "Zip code",
+    purchasePrice: "Purchase price",
+    currentValue: "Current value",
+    notes: "Notes",
+  },
+  leaseRecord: {
+    startDate: "Start date",
+    endDate: "End date",
+    monthlyRent: "Monthly rent",
+    securityDeposit: "Security deposit",
+  },
+  lease: {
+    ...partyFields,
+    landlord_address: "Landlord address",
+    landlord_phone: "Landlord phone",
+    utilities: "Utilities",
+    parking: "Parking",
+    occupants: "Occupants",
+  },
+  upload: partyFields,
+  work: {
+    ...issueFields,
+    propertyAddress: "Property address",
+    tenantName: "Tenant name",
+    tenantEmail: "Tenant email",
+    tenantPhone: "Tenant phone",
+  },
+  repair: issueFields,
+  hoa: {
+    hoaName: "Association name",
+    managementCompany: "Management company",
+    contactName: "Contact name",
+    contactEmail: "Contact email",
+    contactPhone: "Contact phone",
+    dues: "Dues",
+    nextDueDate: "Due date",
+    notes: "Notes",
+    rulesText: "Rules",
+  },
+  site: {
+    name: "Association name",
+    description: "Welcome message",
+    email: "Contact email",
+    phone: "Contact phone",
+    instructions: "Dues instructions",
+  },
+  accounting: { amount: "Amount", date: "Date", description: "Description" },
   buyer: {
     name: "Full name",
     address: "Mailing address",
@@ -41,6 +122,22 @@ export const voiceFields = {
 };
 export type Scope = keyof typeof voiceFields;
 const examples: Record<Scope, string> = {
+  tenant:
+    "First name Jordan, last name Reed, email jordan at example dot com, monthly rent sixteen hundred.",
+  property:
+    "Street address 100 Main Street, city Memphis, state Tennessee, zip code 38111.",
+  leaseRecord:
+    "Start date January 1 2027, end date December 31 2027, rent sixteen hundred, deposit two thousand.",
+  lease:
+    "Tenant name Jordan Reed, start date January 1 2027, rent sixteen hundred, deposit two thousand.",
+  upload:
+    "Tenant name Jordan Reed, tenant email jordan at example dot com, rent sixteen hundred.",
+  work: "Title Kitchen leak, category plumbing, priority high, description water under the sink.",
+  repair: "Title Broken heater, category HVAC, priority high.",
+  hoa: "Association name Oak Park, dues two hundred, due date January 15 2027.",
+  site: "Association name Oak Park, welcome message Welcome to our community.",
+  accounting:
+    "Amount eighty, date January 4 2027, description gutter cleaning.",
   buyer:
     "Full name Alex Lee, down payment ten thousand, monthly budget fifteen hundred, monthly income four thousand.",
   offer:
@@ -60,6 +157,57 @@ function parse(k: string, raw: string) {
     .replace(/^[,:; ]+|[.,; ]+$/g, "")
     .trim();
   if (!v) return;
+  if (/date$/i.test(k)) {
+    const date = v
+      .toLowerCase()
+      .replace(/(\d)(st|nd|rd|th)\b/g, "$1")
+      .replace(/,/g, "");
+    const m = date.match(/^(\w+)\s+(\d{1,2})\s+(\d{4})$/),
+      iso = date.match(/^(\d{4})-(\d{2})-(\d{2})$/),
+      us = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m && !iso && !us) return;
+    const year = Number(iso?.[1] ?? m?.[3] ?? us?.[3]),
+      month = m
+        ? "january february march april may june july august september october november december"
+            .split(" ")
+            .indexOf(m[1]) + 1
+        : Number(iso?.[2] ?? us?.[1]),
+      day = Number(iso?.[3] ?? m?.[2] ?? us?.[2]);
+    const d = new Date(Date.UTC(year, month - 1, day));
+    if (
+      year < 1900 ||
+      year > 2200 ||
+      d.getUTCMonth() !== month - 1 ||
+      d.getUTCDate() !== day
+    )
+      return;
+    return d.toISOString().slice(0, 10);
+  }
+  if (k === "priority")
+    return ["low", "medium", "high", "emergency"].find(
+      x => x === v.toLowerCase()
+    );
+  if (k === "category")
+    return [
+      "plumbing",
+      "electrical",
+      "hvac",
+      "appliance",
+      "structural",
+      "pest_control",
+      "cleaning",
+      "landscaping",
+      "other",
+    ].find(x => x === v.toLowerCase().replace(" ", "_"));
+  if (k === "rent_due_day") {
+    const n = numberText(v);
+    return /^([1-9]|1\d|2[0-8])$/.test(n) ? n : undefined;
+  }
+  if (k === "zip" || k === "property_zip") {
+    const n = v.replace(/\s/g, "");
+    return /^\d{5}$/.test(n) ? n : undefined;
+  }
+  if (k === "state") return listingSpeech(v, "state").values.state?.toString();
   if (k === "body") return raw.trim().length <= 2000 ? raw.trim() : undefined;
   if (k === "kind")
     return structures.find(s => s.toLowerCase() === v.toLowerCase());
@@ -68,7 +216,22 @@ function parse(k: string, raw: string) {
   if (/phone$/i.test(k))
     return listingSpeech(v, "contactPhone").values.contactPhone?.toString();
   if (
-    ["monthly", "down", "income", "monthlyIncome", "currentRent"].includes(k)
+    [
+      "monthly",
+      "down",
+      "income",
+      "monthlyIncome",
+      "currentRent",
+      "monthlyRent",
+      "securityDeposit",
+      "monthly_rent",
+      "security_deposit",
+      "late_fee",
+      "purchasePrice",
+      "currentValue",
+      "amount",
+      "dues",
+    ].includes(k)
   ) {
     const n = numberText(v);
     return /^\d{1,11}(\.\d{1,2})?$/.test(n) ? n : undefined;
@@ -123,6 +286,27 @@ export function applicationSpeech(
       aliases.set("current address", "address");
     }
     if (scope === "offer") aliases.set("address", "title");
+    if (scope === "tenant" || scope === "leaseRecord") {
+      aliases.set("rent", "monthlyRent");
+      aliases.set("deposit", "securityDeposit");
+    }
+    if (scope === "tenant") {
+      aliases.set("move-in date", "moveInDate");
+      aliases.set("email address", "email");
+      aliases.set("phone number", "phone");
+    }
+    if (scope === "lease" || scope === "upload") {
+      aliases.set("rent", "monthly_rent");
+      aliases.set("deposit", "security_deposit");
+      aliases.set("property address", "property_address");
+      aliases.set("tenant full name", "tenant_name");
+      aliases.set("lease start date", "lease_start_date");
+      aliases.set("lease end date", "lease_end_date");
+      aliases.set("rent due day", "rent_due_day");
+    }
+    if (scope === "work" || scope === "repair")
+      aliases.set("issue", "description");
+    if (scope === "hoa") aliases.set("hoa name", "hoaName");
     const pattern = new RegExp(
       "\\b(" +
         Array.from(aliases.keys())

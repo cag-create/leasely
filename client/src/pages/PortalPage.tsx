@@ -1,3 +1,4 @@
+import {AssociationPublic} from "./AssociationSites";
 import { useParams, Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,11 @@ export default function PortalPage({ subdomainOverride }: { subdomainOverride?: 
   // prop; via the /portal/:subdomain path it comes from the route params.
   const subdomain = subdomainOverride ?? params.subdomain;
 
+  if(subdomain?.startsWith("hoa-"))return <AssociationPublic slug={subdomain}/>;
+  return <ManagerSite subdomain={subdomain}/>;
+}
+const root=window.location.hostname.endsWith(".keycove.net")?"https://keycove.net":"";
+function ManagerSite({subdomain}:{subdomain?:string}){
   const { data: portal, isLoading, error } = trpc.marketplace.getPortalBySubdomain.useQuery(
     { subdomain: subdomain ?? "" },
     { enabled: !!subdomain }
@@ -50,9 +56,9 @@ export default function PortalPage({ subdomainOverride }: { subdomainOverride?: 
           <p className="text-gray-500 mb-6">
             The portal <strong>{subdomain}</strong> doesn't exist or hasn't been set up yet.
           </p>
-          <Link href="/">
+          <a href={root+"/"}>
             <Button>Browse Keycove Marketplace</Button>
-          </Link>
+          </a>
         </div>
       </div>
     );
@@ -181,6 +187,8 @@ export default function PortalPage({ subdomainOverride }: { subdomainOverride?: 
 
       {/* Listings */}
       <main className="container mx-auto px-4 max-w-6xl py-12" id="listings">
+ <nav className="mb-8 flex flex-wrap gap-3 font-semibold"><a className="rounded-xl border bg-white p-3" href={root+"/my-applications"}>My applications</a><a className="rounded-xl border bg-white p-3" href={root+"/tenant/login"}>Tenant portal</a></nav>
+ {!!portal.offers.length&&<section className="mb-10"><h2 className="text-2xl font-bold mb-4">Homes for purchase</h2><div className="grid gap-4 sm:grid-cols-2">{portal.offers.map(o=><a key={o.code} href={root+"/buy/"+o.code} className="rounded-xl bg-white border p-5"><p className="text-teal-800">{o.kind}</p><h3 className="font-bold text-lg">{o.title}</h3><p className="mt-3 underline">View terms and apply</p></a>)}</div></section>}
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-2xl font-black text-gray-900">Available Properties</h2>
@@ -190,11 +198,11 @@ export default function PortalPage({ subdomainOverride }: { subdomainOverride?: 
                 : "No listings available right now — check back soon."}
             </p>
           </div>
-          <Link href="/marketplace">
+          <a href={root+"/marketplace"}>
             <Button variant="outline" className="gap-2 text-sm">
               Browse All on Keycove <ExternalLink className="h-3.5 w-3.5" />
             </Button>
-          </Link>
+          </a>
         </div>
 
         {portal.listings.length === 0 ? (
@@ -222,13 +230,13 @@ export default function PortalPage({ subdomainOverride }: { subdomainOverride?: 
             </div>
             <div className="flex items-center gap-2 text-sm text-gray-400">
               <span>Powered by</span>
-              <Link href="/" className="font-bold text-gray-700 hover:text-blue-600 transition-colors">
+              <a href={root+"/"} className="font-bold text-gray-700 hover:text-blue-600 transition-colors">
                 Keycove
-              </Link>
+              </a>
               <span>·</span>
-              <Link href="/marketplace" className="hover:text-gray-600 transition-colors">
+              <a href={root+"/marketplace"} className="hover:text-gray-600 transition-colors">
                 Browse Marketplace
-              </Link>
+              </a>
             </div>
           </div>
         </div>
@@ -279,12 +287,12 @@ function PortalListingCard({ listing, brandColor }: { listing: any; brandColor: 
             </span>
             <span className="text-gray-400 text-sm">/mo</span>
           </div>
-          <Link href={`/listing/${listing.id}`}>
+          <a href={`${root}/listing/${listing.id}`}>
             <Button size="sm" className="font-bold gap-1.5 text-xs"
               style={{ background: brandColor, color: "white" }}>
               View Details <ChevronRight className="h-3.5 w-3.5" />
             </Button>
-          </Link>
+          </a>
         </div>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import {sites} from "./hoa/sites";
+import {managerSlug} from "../shared/sites";
 import {applicantInbox} from "./applicantInbox";
 import {invitation} from "./applicantInvite";
 import {standalone,redrockClient} from "./redrock";
@@ -720,7 +722,7 @@ export const appRouter = router({
   // `leases` router below, which handles the lease_agreements status row.
   leaseDocs: leasesRouter,
   // Landlord-side HOA dues tracking (Pro).
-  hoa: hoaRouter,
+  sites, hoa: hoaRouter,
   // "Move to Keycove" unified importer.
   moveIn: moveInRouter,
   adminLeaseTemplates: adminLeaseTemplatesRouter,
@@ -1311,7 +1313,7 @@ export const appRouter = router({
         brandColor: z.string().optional(),
         portalSubdomain: z.union([
           z.literal(""),
-          z.string().min(2).max(50).regex(/^[a-z0-9-]+$/, "Subdomain must be lowercase letters, numbers, and hyphens only"),
+          managerSlug,
         ]).optional(),
         customDomain: z.string().optional(),
       }))
@@ -1320,7 +1322,7 @@ export const appRouter = router({
         if (!sub || sub.tier !== "paid") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Portal branding requires a Pro subscription" });
         }
-        await updatePortalBranding(ctx.user.id, input);
+        try{await updatePortalBranding(ctx.user.id,input)}catch(e:any){if((e.cause??e).code==="ER_DUP_ENTRY")throw new TRPCError({code:"CONFLICT",message:"That web address is taken."});throw e}
         return { success: true };
       }),
 

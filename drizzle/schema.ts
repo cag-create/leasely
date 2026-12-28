@@ -52,7 +52,7 @@ export const userSubscriptions = mysqlTable("user_subscriptions", {
   brandName: varchar("brandName", { length: 255 }),
   brandLogoUrl: text("brandLogoUrl"),
   brandColor: varchar("brandColor", { length: 20 }),
-  portalSubdomain: varchar("portalSubdomain", { length: 100 }),
+  portalSubdomain: varchar("portalSubdomain", { length: 100 }).unique("unique_manager_portal"),
   customDomain: varchar("customDomain", { length: 255 }),
   portalTagline: varchar("portalTagline", { length: 255 }),
   portalSocialLinks: text("portalSocialLinks"), // JSON: { facebook, instagram, website }
@@ -1790,4 +1790,12 @@ export const purchaseResponses=mysqlTable("purchase_responses",{
 export const applicationMessages=mysqlTable("application_messages",{
  id:int("id").autoincrement().primaryKey(),kind:varchar("kind",{length:8}).notNull(),applicationId:int("applicationId").notNull(),
  owner:int("owner").notNull(),participant:varchar("participant",{length:320}).notNull(),fromOwner:tinyint("fromOwner").notNull(),body:text("body").notNull(),sent:timestamp("sent").notNull().defaultNow()
+});
+
+export const associationSites=mysqlTable("association_sites",{
+ slug:varchar("slug",{length:50}).primaryKey(),owner:int("owner").notNull(),
+ name:varchar("name",{length:140}).notNull(),description:text("description").notNull(),
+ email:varchar("email",{length:254}).notNull(),phone:varchar("phone",{length:32}).notNull(),
+ instructions:text("instructions").notNull(),paymentUrl:varchar("paymentUrl",{length:255}).notNull(),color:varchar("color",{length:7}).notNull(),
+ published:tinyint("published").notNull().default(0)
 });

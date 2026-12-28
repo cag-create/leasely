@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 import {savePDF} from "@/lib/dealPdf";
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "wouter";
@@ -436,7 +437,7 @@ export default function TenantDashboard() {
                 <Wrench className="h-5 w-5" style={{ color: BRAND }} /> Submit a Maintenance Request
               </h2>
               <p className="text-sm text-gray-500 mb-6">Include the location and when you first noticed the problem. Leave out access codes and other private details.</p>
-              <form onSubmit={handleMaintenanceSubmit} className="space-y-4">
+              <form onSubmit={handleMaintenanceSubmit} className="space-y-4"><FormMic scope="repair" apply={(k,v)=>setMaintenanceForm(prev=>({...prev,[k]:v}))}/>
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1.5">Issue Title <span className="text-red-500">*</span></label>
                   <input

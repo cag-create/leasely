@@ -50,6 +50,8 @@ const ActionCenter = lazyWithRetry(()=>import("./pages/ActionCenter"));
 const Dashboard           = lazyWithRetry(() => import("./pages/Dashboard"));
 const SavedListings       = lazyWithRetry(() => import("./pages/SavedListings"));
 const Onboarding          = lazyWithRetry(() => import("./pages/Onboarding"));
+const ProHub=lazyWithRetry(()=>import("./pages/ProHub"));
+const MarketplaceStart=lazyWithRetry(()=>import("./pages/ProHub").then(m=>({default:m.MarketplaceStart})));
 const PortalPage          = lazyWithRetry(() => import("./pages/PortalPage"));
 const RentPayment         = lazyWithRetry(() => import("./pages/RentPayment"));
 const RentPaymentSuccess  = lazyWithRetry(() => import("./pages/RentPaymentSuccess"));
@@ -119,8 +121,8 @@ const SendLease           = lazyWithRetry(() => import("./pages/SendLease"));
 const LeaseWizard         = lazyWithRetry(() => import("./pages/LeaseWizard"));
 const LeasePreview        = lazyWithRetry(() => import("./pages/LeasePreview"));
 const UploadOwnLease      = lazyWithRetry(() => import("./pages/UploadOwnLease"));
-const ProGuide            = lazyWithRetry(() => import("./pages/ProGuide"));
-const HowToUse            = lazyWithRetry(() => import("./pages/HowToUse"));
+const ProGuide            = lazyWithRetry(() => import("./pages/FieldGuide"));
+const HowToUse            = lazyWithRetry(() => import("./pages/FieldGuide"));
 const AgentGuide          = lazyWithRetry(() => import("./pages/AgentGuide"));
 // iOS / Android app (Capacitor). NativeShell only loads inside the app.
 const MobileHome          = lazyWithRetry(() => import("./pages/MobileHome"));
@@ -153,7 +155,7 @@ function Router() {
         <Route path="/verify-email" component={VerifyEmail} />
 
         {/* Public */}
-        <Route path="/" component={managerSalesOpen ? Home : MobileHome} />
+        <Route path="/" component={isNativeApp()?MobileHome:MarketplaceStart} />
         <Route path="/agreements">{()=><ProGate featureName="Contracts and leases"><DealFiles/></ProGate>}</Route>
         <Route path="/review-purchase" component={PurchaseTerms}/>
         <Route path="/buyer-document" component={ReceiveFile}/>
@@ -291,8 +293,8 @@ function Router() {
         {/* Public marketing */}
         <Route path="/compare" component={Compare} />
         <Route path="/support" component={Support} />
-        <Route path="/pricing" component={managerSalesOpen ? Pricing : MobileHome} />
-        <Route path="/pro" component={managerSalesOpen ? ProPage : MobileHome} />
+        <Route path="/pricing" component={managerSalesOpen ? Pricing : ProHub} />
+        <Route path="/pro" component={ProHub} />
         <Route path="/fees" component={FeeSchedule} />
 
         {/* Legal */}

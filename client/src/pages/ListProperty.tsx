@@ -268,11 +268,11 @@ export default function ListProperty() {
             <Lock className="h-16 w-16 text-gray-300 mx-auto mb-4" />
             <h2 className="text-2xl font-black text-gray-900 mb-3">Sign In to List Your Property</h2>
             <p className="text-gray-500 mb-6">Create a free account to list your first property on the Keycove marketplace.</p>
-            <a href={getLoginUrl()}>
+            <a href="/signup?next=/list-property">
               <Button size="lg" className="w-full font-bold" style={{ background: ACCENT, color: "#3A2410" }}>
-                Sign In / Create Account
+                Create free account
               </Button>
-            </a>
+            </a><div className="mt-5 flex flex-wrap justify-center gap-5 text-sm underline"><a href="/login?next=/list-property">Sign in</a><a href="/how-to-use">Free listing guide</a></div>
           </div>
         </div>
       </div>
@@ -295,19 +295,16 @@ export default function ListProperty() {
               <p className="text-gray-500">
                 {isNativeApp()
                   ? "Free accounts include 1 listing. Unlimited listings are part of Keycove Pro, which your account doesn't include."
-                  : "Your free tier includes 1 listing. Upgrade to Pro for unlimited listings, AI fraud applicant detection, and your branded portal."}
+                  : "Your free tier includes 1 listing. Upgrade to Pro for unlimited listings, AI application summaries, and your branded portal."}
               </p>
             </div>
             {isNativeApp() ? (
               <Button variant="outline" className="w-full" onClick={() => setShowUpgradeModal(false)}>OK</Button>
             ) : (<>
             <div className="bg-gray-50 rounded-2xl p-5 mb-6">
-              <div className="flex items-baseline gap-2 mb-3">
-                <span className="text-3xl font-black text-gray-900">$25.00</span>
-                <span className="text-gray-400">/month</span>
-              </div>
+              <h3 className="font-bold mb-3">Keycove Pro · By invitation</h3>
               <ul className="space-y-2 text-sm text-gray-600">
-                {["Unlimited listings", "AI fraud applicant detection", "Branded portal", "Background check integration"].map(f => (
+                {["Unlimited listings", "AI application summaries", "Branded portal", "Lease and maintenance tools"].map(f => (
                   <li key={f} className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 text-emerald-500" /> {f}
                   </li>
@@ -318,9 +315,9 @@ export default function ListProperty() {
               <Button variant="outline" className="flex-1" onClick={() => setShowUpgradeModal(false)}>
                 Maybe Later
               </Button>
-              <Link href="/dashboard">
+              <Link href="/pro">
                 <Button className="flex-1 font-bold" style={{ background: ACCENT, color: "#3A2410" }}>
-                  Upgrade Now <ArrowRight className="h-4 w-4 ml-1" />
+                  Explore Pro <ArrowRight className="h-4 w-4 ml-1" />
                 </Button>
               </Link>
             </div>
@@ -344,6 +341,7 @@ export default function ListProperty() {
           </p>
         </div>
 
+        <div className="mb-5 flex flex-wrap justify-center gap-4 font-medium text-indigo-700 underline text-sm"><a target="_blank" rel="noopener" href="/how-to-use">Free listing guide</a><a target="_blank" rel="noopener" href="/pro-guide">Pro guide</a></div>
         {/* Step Progress */}
         <div className="flex items-center justify-between mb-8">
           {STEPS.map((s, i) => (

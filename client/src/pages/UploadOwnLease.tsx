@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 // UploadOwnLease — Pro members upload their own PDF/DOC/DOCX, fill in the
 // commercial terms (rent, deposit, dates, etc.) and route to the preview
 // screen for the disclaimer + send step.
@@ -185,7 +186,7 @@ export default function UploadOwnLease() {
 
             {/* Parties */}
             <section>
-              <h2 className="font-semibold mb-3">Parties</h2>
+              <FormMic scope="upload" apply={(k,v)=>setVars(prev=>({...prev,[k]:v}))}/><h2 className="font-semibold mb-3">Parties</h2>
               <div className="grid sm:grid-cols-2 gap-4">
                 <UFLabel label="Landlord name">
                   <Input value={vars.landlord_name} onChange={e => setVars({ ...vars, landlord_name: e.target.value })} />

@@ -191,7 +191,7 @@ export default function Navbar() {
             </Link>
 
             {/* ── Desktop Nav ── */}
-            <nav className="hidden md:flex items-center gap-0.5">
+            <nav className="hidden xl:flex items-center gap-0.5">
               <NavLink href="/marketplace"><span className="flex items-center gap-1.5"><Search className="h-3.5 w-3.5" />Browse</span></NavLink>
               <NavLink href="/marketplace/map"><span className="flex items-center gap-1.5"><Map className="h-3.5 w-3.5" />Map</span></NavLink>
 
@@ -206,12 +206,11 @@ export default function Navbar() {
                 </>
               )}
 
-              {/* Already-Pro users go straight to their tools; everyone else sees the upgrade page. */}
-              <NavLink href={isPro ? "/crm" : "/pro"} className="text-[#4F46E5] hover:text-[#4338CA]">
-                <span className="flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5" />{isPro ? "Pro Tools" : "Pro"}</span>
+              <NavLink href="/pro" className="text-[#4F46E5] hover:text-[#4338CA]">
+                <span className="flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5" />Pro Portal</span>
               </NavLink>
               <NavLink href="/contractors"><span className="flex items-center gap-1.5"><Wrench className="h-3.5 w-3.5" />Contractors</span></NavLink>
-              <NavLink href="/pricing">Pricing</NavLink>
+              <NavLink href="/how-to-use">Guides</NavLink>
               <NavLink href="/support"><span className="flex items-center gap-1.5"><Headphones className="h-3.5 w-3.5" />Support</span></NavLink>
 
               {isAdmin && (
@@ -228,7 +227,7 @@ export default function Navbar() {
             </nav>
 
             {/* ── Right side ── */}
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden xl:flex items-center gap-2">
               {!isAuthenticated ? (
                 <>
                   <Link href="/tenant/login" className="text-sm font-semibold text-indigo-700">Tenant portal</Link>
@@ -253,9 +252,9 @@ export default function Navbar() {
                   )}
 
                   {isLandlord && !isPro && (
-                    <Link href="/pricing">
+                    <Link href="/pro">
                       <Button size="sm" variant="outline" className="text-xs font-semibold gap-1.5 border-amber-300/60 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950">
-                        <Sparkles className="h-3.5 w-3.5" /> Upgrade
+                        <Sparkles className="h-3.5 w-3.5" /> Explore Pro
                       </Button>
                     </Link>
                   )}
@@ -332,8 +331,8 @@ export default function Navbar() {
                           )}
                           {!isPro && (
                             <DropdownMenuItem asChild>
-                              <Link href="/pricing" className="flex items-center gap-2.5 cursor-pointer text-sm font-semibold text-[#4338CA]">
-                                <Sparkles className="h-4 w-4" /> Upgrade to Pro — $25/mo
+                              <Link href="/pro" className="flex items-center gap-2.5 cursor-pointer text-sm font-semibold text-[#4338CA]">
+                                <Sparkles className="h-4 w-4" /> Explore Pro Portal
                               </Link>
                             </DropdownMenuItem>
                           )}
@@ -376,7 +375,7 @@ export default function Navbar() {
 
             {/* ── Mobile hamburger ── */}
             <button
-              className="md:hidden p-2 rounded-lg hover:bg-secondary transition-colors"
+              className="xl:hidden p-2 rounded-lg hover:bg-secondary transition-colors"
               onClick={() => setMobileOpen(!mobileOpen)}
               aria-label="Toggle menu"
             >
@@ -388,7 +387,7 @@ export default function Navbar() {
 
       {/* ── Mobile Menu ── */}
       {mobileOpen && (
-        <div className="md:hidden fixed inset-0 z-40 bg-white/98 backdrop-blur-xl pt-[76px]">
+        <div className="xl:hidden fixed inset-0 z-40 overflow-y-auto pb-16 bg-white/98 backdrop-blur-xl pt-[76px]">
           <nav className="container py-6 flex flex-col gap-1">
             {[
               { href: "/marketplace", label: "Browse Rentals", icon: <Search className="h-4 w-4" /> },
@@ -403,9 +402,9 @@ export default function Navbar() {
                   { href: "/applications", label: "Applications", icon: <Settings className="h-4 w-4" /> },
                 ] : []),
               ] : []),
-              { href: "/pro", label: "Pro Features", icon: <Sparkles className="h-4 w-4" /> },
+              { href: "/pro", label: "Pro Portal", icon: <Sparkles className="h-4 w-4" /> },
               { href: "/contractors", label: "Contractors", icon: <Wrench className="h-4 w-4" /> },
-              { href: "/pricing", label: "Pricing", icon: null },
+              { href: "/how-to-use", label: "Free listing guide", icon: null },{ href:"/pro-guide",label:"Pro guide",icon:null },
               { href: "/support", label: "Support", icon: <Headphones className="h-4 w-4" /> },
               ...(isAdmin ? [{ href: "/admin", label: "Admin Panel", icon: <Shield className="h-4 w-4" /> }] : []),
             ].map(({ href, label, icon }) => (

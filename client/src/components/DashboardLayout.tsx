@@ -450,7 +450,7 @@ function DashboardLayoutContent({
             )}
           </div>
         )}
-        {isPro&&<nav className="flex items-center gap-4 bg-white px-4 md:px-8 py-3 text-sm border-b overflow-auto whitespace-nowrap" aria-label="Quick actions"><NotificationBell/>{[["/actions","Action center"],["/crm","Tenants"],["/leases","Leases"],["/work-orders","Repairs"],["/payouts","Payouts"]].map(([path,label])=><button onClick={()=>setLocation(path)} key={path} className={"flex gap-2 items-center font-semibold "+(path===location?"text-indigo-700":"text-slate-600 hover:text-indigo-600")}>{path==="/actions"&&<Sparkles size={15}/>} {label}</button>)}</nav>}
+        {isPro&&<nav className="flex items-center gap-4 bg-white px-4 md:px-8 py-3 text-sm border-b overflow-auto whitespace-nowrap" aria-label="Quick actions"><NotificationBell/>{[["/pro","Pro Portal"],["/actions","Action center"],["/crm","Tenants"],["/leases","Leases"],["/work-orders","Repairs"],["/payouts","Payouts"]].map(([path,label])=><button onClick={()=>setLocation(path)} key={path} className={"flex gap-2 items-center font-semibold "+(path===location?"text-indigo-700":"text-slate-600 hover:text-indigo-600")}>{path==="/actions"&&<Sparkles size={15}/>} {label}</button>)}</nav>}
         <main className="kc-workspace flex-1 min-h-screen bg-slate-50">
           <div className="p-3 sm:p-5 md:p-7 max-w-[1440px] mx-auto">
             {children}

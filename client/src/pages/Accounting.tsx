@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 import { useState, useMemo } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -314,10 +315,10 @@ export default function Accounting() {
                   <Plus className="w-4 h-4" /> Add Entry
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-md">
+              <DialogContent style={{width:"min(36rem, calc(100vw - 2rem))",maxHeight:"90dvh"}} className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                 <DialogHeader>
                   <DialogTitle>Add Accounting Entry</DialogTitle>
-                </DialogHeader>
+                </DialogHeader><FormMic scope="accounting" apply={(k,v)=>setForm(prev=>({...prev,[k]:v}))}/>
                 <div className="space-y-4 mt-2">
                   <div className="grid grid-cols-2 gap-2">
                     <Button

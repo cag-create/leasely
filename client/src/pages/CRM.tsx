@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 import { useState,useEffect,useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -391,8 +392,8 @@ export default function CRM() {
                     <Plus className="w-3.5 h-3.5" /> Add
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-lg">
-                  <DialogHeader><DialogTitle>Add Property</DialogTitle></DialogHeader>
+                <DialogContent style={{width:"min(36rem, calc(100vw - 2rem))",maxHeight:"90dvh"}} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+                  <DialogHeader><DialogTitle>Add Property</DialogTitle></DialogHeader><FormMic scope="property" apply={(k,v)=>setPropertyForm(prev=>({...prev,[k]:v}))}/>
                   <div className="space-y-3 mt-2">
                     <div>
                       <Label>Street Address *</Label>
@@ -563,8 +564,8 @@ export default function CRM() {
                             <Plus className="w-3.5 h-3.5" /> Add Tenant
                           </Button>
                         </DialogTrigger>
-                        <DialogContent className="max-w-lg">
-                          <DialogHeader><DialogTitle>Add Tenant</DialogTitle></DialogHeader>
+                        <DialogContent style={{width:"min(36rem, calc(100vw - 2rem))",maxHeight:"90dvh"}} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+                          <DialogHeader><DialogTitle>Add Tenant</DialogTitle></DialogHeader><FormMic scope="tenant" apply={(k,v)=>setTenantForm(prev=>({...prev,[k]:v}))}/>
                           <div className="space-y-3 mt-2">
                             <div className="grid grid-cols-2 gap-2">
                               <div>
@@ -597,6 +598,7 @@ export default function CRM() {
                               </div>
                             </div>
                             <div>
+                              <Label>Security deposit ($)</Label><Input type="number" value={tenantForm.securityDeposit} onChange={e=>setTenantForm(f=>({...f,securityDeposit:e.target.value}))}/></div><div>
                               <Label>Notes</Label>
                               <Textarea value={tenantForm.notes} onChange={e => setTenantForm(f => ({ ...f, notes: e.target.value }))} rows={2} />
                             </div>
@@ -755,8 +757,8 @@ export default function CRM() {
                             <Plus className="w-3.5 h-3.5" /> Add Lease
                           </Button>
                         </DialogTrigger>
-                        <DialogContent className="max-w-lg">
-                          <DialogHeader><DialogTitle>Add Lease</DialogTitle></DialogHeader>
+                        <DialogContent style={{width:"min(36rem, calc(100vw - 2rem))",maxHeight:"90dvh"}} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+                          <DialogHeader><DialogTitle>Add Lease</DialogTitle></DialogHeader><FormMic scope="leaseRecord" apply={(k,v)=>setLeaseForm(prev=>({...prev,[k]:v}))}/>
                           <div className="space-y-3 mt-2">
                             <div>
                               <Label>Tenant *</Label>

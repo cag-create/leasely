@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 import { useState,useEffect,useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -231,13 +232,13 @@ export default function WorkOrders() {
                 <Plus className="w-4 h-4" /> New Work Order
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-xl">
+            <DialogContent style={{width:"min(36rem, calc(100vw - 2rem))",maxHeight:"90dvh"}} className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Bot className="w-5 h-5 text-[#1B4332]" />
                   Create Work Order
                 </DialogTitle>
-              </DialogHeader>
+              </DialogHeader><FormMic scope="work" apply={(k,v)=>setForm(prev=>({...prev,[k]:v}))}/>
               <div className="space-y-4 mt-2">
                 <p className="text-sm text-gray-500 bg-green-50 border border-green-200 rounded-lg p-3">
                   <Bot className="w-4 h-4 inline mr-1 text-[#1B4332]" />

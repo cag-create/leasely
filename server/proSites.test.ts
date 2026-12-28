@@ -1,0 +1,184 @@
+import { expect, it } from "vitest";
+import { sites } from "./hoa/sites";
+import { siteInput, managerSlug, liveLink } from "../shared/sites";
+import { applicationSpeech as voice } from "../shared/applicationSpeech";
+import {
+  createListing,
+  getDb,
+  updateListing,
+  upsertUserSubscription,
+} from "./db";
+import {
+  users,
+  associationSites,
+  marketplaceListings,
+  userSubscriptions,
+} from "../drizzle/schema";
+import { eq } from "drizzle-orm";
+const sample = {
+  slug: "hoa-test-court",
+  name: "Test Court",
+  description: "Welcome",
+  instructions: "Check your invoice.",
+  email: "contact@example.org",
+  phone: "",
+  color: "#123456",
+  paymentUrl: "",
+  existing: false,
+  published: false,
+  authorized: false,
+};
+it("scopes manager names and only accepts live Stripe links", () => {
+  for (const slug of [
+    "admin",
+    "www",
+    "hoa-test",
+    "test-",
+    "-start",
+    "user.name",
+    "support",
+  ])
+    expect(managerSlug.safeParse(slug).success).toBe(false);
+  expect(managerSlug.safeParse("river-park").success).toBe(true);
+  expect(
+    liveLink.safeParse("https://buy.stripe.com/AbCdEf12345678").success
+  ).toBe(true);
+  for (const url of [
+    "https://buy.stripe.com/test_12345678",
+    "https://buy.stripe.com.evil.org/12345678",
+    "http://buy.stripe.com/12345678",
+    "https://buy.stripe.com/a?b",
+    "https://example.org/",
+  ])
+    expect(liveLink.safeParse(url).success).toBe(false);
+  expect(siteInput.safeParse({ ...sample, published: true }).success).toBe(
+    false
+  );
+});
+it("fills tenant, lease and repair drafts with explicit typed values", () => {
+  expect(
+    voice(
+      "tenant",
+      "First name Jamie last name Lee move-in date March 1st, 2027 rent $1,600 deposit two thousand"
+    ).values
+  ).toEqual({
+    firstName: "Jamie",
+    lastName: "Lee",
+    moveInDate: "2027-03-01",
+    monthlyRent: "1600",
+    securityDeposit: "2000",
+  });
+  expect(
+    voice(
+      "lease",
+      "Tenant name Jamie Lee, lease start date January 1 2027, lease end date December 31 2027, monthly rent sixteen hundred, security deposit two thousand"
+    ).values
+  ).toEqual({
+    tenant_name: "Jamie Lee",
+    lease_start_date: "2027-01-01",
+    lease_end_date: "2027-12-31",
+    monthly_rent: "1600",
+    security_deposit: "2000",
+  });
+  expect(
+    voice(
+      "work",
+      "Title Kitchen leak category plumbing priority high description Broken drain"
+    ).values
+  ).toEqual({
+    title: "Kitchen leak",
+    category: "plumbing",
+    priority: "high",
+    description: "Broken drain",
+  });
+  expect(
+    voice(
+      "lease",
+      "Start date February 30 2027, due day 35, deposit minus twenty"
+    ).values
+  ).toEqual({});
+  expect(voice("work", "dispatch", "vendorId").values).toEqual({});
+  expect(
+    voice("site", "https://buy.stripe.com/12345678", "paymentUrl").values
+  ).toEqual({});
+});
+const fixture =
+  process.env.DATABASE_URL === "mysql://root@127.0.0.1:34791/keycove_test";
+it.runIf(fixture)(
+  "keeps HOA sites private, separate and owner controlled, and limits only free listings",
+  async () => {
+    const db = (await getDb())!;
+    const [row] = await db
+      .insert(users)
+      .values({ openId: "fixture" + Date.now(), emailVerified: 1 });
+    const id = row.insertId;
+    const as = (userId: number) =>
+      sites.createCaller({ user: { id: userId, emailVerified: 1 } } as any);
+    const listing = {
+      userId: id,
+      title: "Sample",
+      address: "100 Main",
+      city: "Charlotte",
+      state: "NC",
+      bedrooms: "1",
+      bathrooms: "1",
+      monthlyRent: 800,
+    };
+    const slug = sample.slug;
+    try {
+      await expect(as(id).save(sample)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      const results = await Promise.allSettled([
+        createListing(listing),
+        createListing(listing),
+      ]);
+      expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+      const p = await createListing({ ...listing, status: "private" });
+      await expect(updateListing(p, id, { status: "active" })).rejects.toThrow(
+        "UPGRADE_REQUIRED"
+      );
+      await upsertUserSubscription({
+        userId: id,
+        tier: "paid",
+        status: "active",
+      });
+      await updateListing(p, id, { status: "active" });
+      await createListing(listing);
+      await as(id).save(sample);
+      await expect(as(1).public(slug)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      const publish = {
+        ...sample,
+        existing: true,
+        authorized: true,
+        published: true,
+      };
+      await expect(as(1).save(publish)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await expect(as(1).save(sample)).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      await as(id).save(publish);
+      const page = await as(1).public(slug);
+      expect(page.name).toBe(sample.name);
+      expect(page).not.toHaveProperty("owner");
+      await as(id).save({ ...publish, published: false });
+      await expect(as(id).public(slug)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+    } finally {
+      await db.delete(associationSites).where(eq(associationSites.owner, id));
+      await db
+        .delete(marketplaceListings)
+        .where(eq(marketplaceListings.userId, id));
+      await db
+        .delete(userSubscriptions)
+        .where(eq(userSubscriptions.userId, id));
+      await db.delete(users).where(eq(users.id, id));
+    }
+  },
+  20000
+);

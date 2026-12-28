@@ -1,3 +1,4 @@
+import {FormMic} from "@/components/ListingMic";
 // LeaseWizard — state + category selection + fillable form, then drafts via leaseDocs.draftFromTemplate.
 // On success, navigates to /leases/draft/:id for the preview + send screen.
 
@@ -299,7 +300,7 @@ export default function LeaseWizard() {
         <Card>
           <CardContent className="p-6 space-y-5">
             <section>
-              <h2 className="font-semibold mb-3">Parties</h2>
+              <FormMic scope="lease" apply={(k,v)=>setVars(prev=>({...prev,[k]:v}))}/><h2 className="font-semibold mb-3">Parties</h2>
               <div className="grid sm:grid-cols-2 gap-4">
                 <Field label="Landlord name" value={vars.landlord_name} onChange={v => setVars({ ...vars, landlord_name: v })} />
                 <Field label="Landlord mailing address" value={vars.landlord_address} onChange={v => setVars({ ...vars, landlord_address: v })} />

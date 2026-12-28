@@ -1,3 +1,5 @@
+import {SiteDesk} from "./AssociationSites";
+import {FormMic} from "@/components/ListingMic";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { toast } from "sonner";
@@ -61,6 +63,14 @@ const emptyForm = (crmPropertyId = ""): FormState => ({
 });
 
 export default function HoaDues() {
+ const sites=new URLSearchParams(window.location.search).get("view")==="sites";
+ return <DashboardLayout><div className="max-w-5xl space-y-5">
+ <nav aria-label="Association tools" className="flex gap-2 flex-wrap">
+ <Button asChild variant={sites?"outline":"default"}><a href="/hoa">Dues I owe</a></Button>
+ <Button asChild variant={sites?"default":"outline"}><a href="/hoa?view=sites">Collect dues</a></Button></nav>
+ {sites?<SiteDesk/>:<PropertyExpenses/>}</div></DashboardLayout>
+}
+function PropertyExpenses() {
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.hoa.list.useQuery();
   const refresh = () => utils.hoa.list.invalidate();
@@ -194,7 +204,7 @@ export default function HoaDues() {
   };
 
   return (
-    <DashboardLayout>
+    <>
       <div className="max-w-5xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -334,7 +344,7 @@ export default function HoaDues() {
       {/* Add / edit HOA */}
       <Dialog open={!!form} onOpenChange={o => { if (!o) setForm(null); }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{form?.id ? "Edit HOA" : "Add HOA"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{form?.id ? "Edit HOA" : "Add HOA"}</DialogTitle></DialogHeader>{form&&<FormMic scope="hoa" apply={(k,v)=>setForm(prev=>prev&&({...prev,[k]:v}))}/>}
           {form && (
             <div className="space-y-4">
               {!form.id && (
@@ -423,6 +433,6 @@ export default function HoaDues() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </DashboardLayout>
+    </>
   );
 }
