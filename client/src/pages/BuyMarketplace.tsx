@@ -22,7 +22,7 @@ export function MarketTabs({ buy = false }: { buy?: boolean }) {
 }
 export default function BuyMarketplace() {
   const q = trpc.buyers.browse.useQuery();
-  const [term, search] = useState("");
+  const [term, search] = useState(() => new URLSearchParams(window.location.search).get("city") ?? "");
   const [kind, select] = useState("");
   const rows = q.data?.filter(
     o =>

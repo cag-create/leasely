@@ -1137,6 +1137,7 @@ export const appRouter = router({
     /** Bulk import listings from CSV or other platforms */
     importListings: protectedProcedure
       .input(z.object({
+        authorized: z.literal(true),
         listings: z.array(z.object({
           title: z.string().min(3),
           address: z.string().min(1),
@@ -1166,7 +1167,7 @@ export const appRouter = router({
         const tier = sub?.tier ?? "free";
         const existingCount = await countUserListings(ctx.user.id);
 
-        if (tier === "free" && existingCount >= 1) {
+        if (tier === "free" && existingCount + input.listings.length > 1) {
           throw new TRPCError({ code: "FORBIDDEN", message: "UPGRADE_REQUIRED" });
         }
 

@@ -280,8 +280,16 @@ export async function getMarketplaceListings(filters: ListingFilters = {}) {
   if (filters.propertyType && filters.propertyType !== "all") {
     conditions.push(eq(marketplaceListings.propertyType, filters.propertyType as MarketplaceListing["propertyType"]));
   }
-  if (filters.city) {
-    conditions.push(like(marketplaceListings.city, `%${filters.city}%`));
+  const location = filters.city?.trim();
+  if (location) {
+    const pattern = `%${location.replace(/[\\%_]/g, "\\$&")}%`;
+    conditions.push(or(
+      like(marketplaceListings.city, pattern),
+      like(marketplaceListings.zip, pattern),
+      like(marketplaceListings.address, pattern),
+      like(marketplaceListings.neighborhood, pattern),
+      sql`concat_ws(' ', ${marketplaceListings.address}, ${marketplaceListings.city}, ${marketplaceListings.state}, ${marketplaceListings.zip}) like ${pattern.replace(/,\s*/g, " ")}`
+    )!);
   }
   if (filters.state && filters.state !== "all") {
     conditions.push(eq(marketplaceListings.state, filters.state));

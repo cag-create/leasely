@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -85,6 +86,7 @@ export function PortfolioIntro({ pro }: { pro: boolean }) {
   );
 }
 export default function MarketWelcome({ pro }: { pro: boolean }) {
+  const [buy, setBuy] = useState(false);
   return (
     <div className="bg-[#fbfaf6] min-h-screen text-[#102447]">
       <Navbar />
@@ -100,12 +102,21 @@ export default function MarketWelcome({ pro }: { pro: boolean }) {
               <span className="text-teal-800">Grow a portfolio.</span>
             </h1>
             <p className="mt-5 text-lg leading-7 text-slate-700 max-w-lg">
-              Rent, buy or explore creative financing. List a home for free, or
-              manage properties from application to move-in with Keycove Pro.
+              Browse homes for free. Search rentals by location, compare purchase options or explore seller financing and lease options.
             </p>
+            <div role="group" aria-label="Choose your search" className="mt-6 flex items-center gap-2 flex-wrap text-sm font-semibold">
+              {["Rent", "Buy or finance"].map((label, i) => (
+                <button key={label} type="button" aria-pressed={buy === Boolean(i)}
+                  onClick={() => setBuy(Boolean(i))}
+                  className="rounded-full px-4 py-2.5 text-teal-900 aria-pressed:bg-teal-800 aria-pressed:text-white hover:underline">
+                  {label}
+                </button>
+              ))}
+              <a href="/marketplace/map" className="ml-auto text-teal-800 hover:underline py-2">Rental map</a>
+            </div>
             <form
-              action="/marketplace"
-              className="mt-7 flex flex-wrap gap-2 rounded-2xl border bg-white p-2 shadow-sm items-center"
+              action={buy ? "/marketplace/buy" : "/marketplace"}
+              className="mt-2 flex flex-wrap gap-2 rounded-2xl border bg-white p-2 shadow-sm items-center"
             >
               <label className="flex gap-2 items-center flex-1 pl-2 min-w-36">
                 <MapPin size={19} className="shrink-0 text-teal-800" />
@@ -113,21 +124,21 @@ export default function MarketWelcome({ pro }: { pro: boolean }) {
                   className="w-full min-w-0 py-3"
                   maxLength={100}
                   name="city"
-                  aria-label="Search rentals by city"
-                  placeholder="Enter a city"
+                  aria-label={buy ? "Search homes for purchase" : "Search rentals"}
+                  placeholder={buy ? "City or property name" : "City, ZIP, address or neighborhood"}
                 />
               </label>
               <button className="bg-[#102447] text-white rounded-xl px-4 py-3 flex gap-2 items-center justify-center font-semibold max-[420px]:w-full">
                 <Search size={18} />
-                Find rentals
+                {buy ? "Find homes" : "Find rentals"}
               </button>
             </form>
             <div className="flex flex-wrap gap-x-6 gap-y-3 mt-5 text-teal-800 font-semibold">
               <a
-                href="/marketplace/buy"
+                href={buy ? "/marketplace/buy" : "/marketplace"}
                 className="inline-flex gap-1 items-center"
               >
-                Buy or finance <ArrowRight size={16} />
+                {buy ? "Browse all homes for sale" : "Browse all rentals"} <ArrowRight size={16} />
               </a>
               <a
                 href="/list-property"
@@ -179,6 +190,13 @@ export default function MarketWelcome({ pro }: { pro: boolean }) {
             </a>
           ))}
         </nav>
+        <section className="mb-8 border-t border-slate-200 pt-7 flex flex-wrap justify-between items-center gap-5">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl font-bold">Already marketing a home elsewhere?</h2>
+            <p className="mt-2 text-slate-700">Publish one rental free or bring multiple rentals with Pro. Use your own listing details or an authorized CSV export.</p>
+          </div>
+          <a className="inline-flex items-center gap-2 font-semibold text-teal-800 underline underline-offset-4" href="/import-listings">Bring your listings <ArrowRight size={16} /></a>
+        </section>
         <PortfolioIntro pro={pro} />
         <section className="py-12 grid md:grid-cols-2 gap-8">
           {[

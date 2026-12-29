@@ -1,3 +1,4 @@
+import { useAuth } from "@/_core/hooks/useAuth";
 import Papa from "papaparse";
 import { useState, useCallback, useRef } from "react";
 import { Link, useLocation } from "wouter";
@@ -37,7 +38,7 @@ function downloadTemplate() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "leasely-import-template.csv";
+  a.download = "keycove-import-template.csv";
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -55,7 +56,11 @@ function parseCSV(text: string): Record<string, string>[] {
 
 function csvRowToListing(row: Record<string, string>) {
   const bool = (v: string) => ["yes", "true", "1", "y"].includes((v ?? "").toLowerCase());
-  const num = (v: string) => { const n = parseInt(v?.replace(/\D/g, ""), 10); return isNaN(n) ? undefined : n; };
+  const num = (v: string) => {
+    const value = v?.trim().replace(/^\$/, "");
+    if (!value || !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(value)) return undefined;
+    return Number(value.replace(/,/g, ""));
+  };
 
   const propertyTypes = ["apartment", "house", "condo", "townhouse", "co_living", "studio", "room", "other"] as const;
   const utilities = ["included", "not_included", "partial"] as const;
@@ -104,12 +109,20 @@ const PLATFORMS = [
     logo: "Z",
     color: "#006AFF",
     instructions: [
-      "Go to zillow.com/rental-manager and sign in",
-      "Click My Properties in the left sidebar",
-      "Select the properties you want to export",
-      "Click Actions → Export CSV",
-      "Open the CSV in Excel or Google Sheets",
-      "Copy your data into the Keycove template below",
+      "Use the original rental details you own or manage.",
+      "Enter them manually or copy your own records into the Keycove template.",
+      "Review rent and availability before publishing. This is a separate listing with no automatic updates.",
+    ],
+  },
+  {
+    id: "redfin",
+    name: "Redfin / other rentals",
+    logo: "R",
+    color: "#a61e23",
+    instructions: [
+      "Start with your own rental records or an export approved for republication.",
+      "Enter the details below or use the Keycove template. Public listing links do not sync.",
+      "For a purchase or seller-financing offer, use the purchase listing option above.",
     ],
   },
   {
@@ -199,6 +212,8 @@ const EMPTY_ROW = (): ManualRow => ({
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 export default function ImportListings() {
+  const { user, loading } = useAuth();
+  const [authorized, setAuthorized] = useState(false);
   const [, setLocation] = useLocation();
   const [step, setStep] = useState(0); // 0=platform, 1=instructions+upload, 2=preview, 3=done
   const [platform, setPlatform] = useState<typeof PLATFORMS[0] | null>(null);
@@ -228,7 +243,7 @@ export default function ImportListings() {
       });
       setParsedListings(listings);
       setRowErrors(errs);
-      setStep(2);
+      setAuthorized(false); setStep(2);
     };
     reader.readAsText(file);
   }, []);
@@ -241,10 +256,11 @@ export default function ImportListings() {
     });
     setRowErrors(errs);
     setParsedListings(rows);
-    setStep(2);
+    setAuthorized(false); setStep(2);
   };
 
   const handleImport = async () => {
+    if (!authorized) return;
     const valid = parsedListings.filter((_, i) => !rowErrors[i]);
     if (!valid.length) {
       toast.error("No valid listings to import.");
@@ -252,7 +268,7 @@ export default function ImportListings() {
     }
     setImporting(true);
     try {
-      const result = await importMutation.mutateAsync({ listings: valid });
+      const result = await importMutation.mutateAsync({ listings: valid, authorized: true });
       setImportResult(result);
       setStep(3);
     } catch (err: any) {
@@ -266,6 +282,12 @@ export default function ImportListings() {
     }
   };
 
+  if (loading) return <p className="p-8">Loading…</p>;
+  if (!user) return <><Navbar /><main className="max-w-lg mx-auto p-6 mt-14 space-y-5">
+    <h1 className="font-bold text-3xl">Bring your rental listings to Keycove</h1>
+    <p>Publish one rental free or use Pro for multiple listings. Use your own records or an authorized CSV export. Review each home before publishing.</p>
+    <a className="inline-block bg-teal-800 text-white rounded-xl px-5 py-3" href="/login?next=/import-listings">Sign in to get started</a>
+  </main></>;
   const validCount = parsedListings.filter((_, i) => !rowErrors[i]).length;
   const errorCount = parsedListings.length - validCount;
 
@@ -286,10 +308,11 @@ export default function ImportListings() {
             </div>
             <div>
               <h1 className="text-2xl font-black text-gray-900">Import Properties</h1>
-              <p className="text-gray-500 text-sm">Port your listings from any platform in minutes</p>
+              <p className="text-gray-500 text-sm">Publish one rental free or up to 200 per batch with Pro. Keep availability up to date on each site.</p>
             </div>
           </div>
 
+          <a href="/buyers" className="text-indigo-700 underline">Selling instead? Create a purchase or financing offer</a>
           {/* Progress */}
           <div className="flex items-center gap-2 mt-6">
             {["Choose Platform", "Get Data", "Preview", "Done"].map((label, i) => (
@@ -439,7 +462,7 @@ export default function ImportListings() {
                       <Plus className="h-3.5 w-3.5" /> Add Another Property
                     </Button>
                   </div>
-                  <Button style={{ background: ACCENT, color: "#3A2410" }} className="font-bold w-full gap-2"
+                  <Button style={{ background: ACCENT, color: "#fff" }} className="font-bold w-full gap-2"
                     onClick={handleManualNext}>
                     Preview Import <ArrowRight className="h-4 w-4" />
                   </Button>
@@ -520,17 +543,21 @@ export default function ImportListings() {
               </div>
             )}
 
+            <label className="flex gap-3 items-start p-4 bg-white border rounded-xl text-sm">
+              <input type="checkbox" className="mt-1" checked={authorized} onChange={e=>setAuthorized(e.target.checked)} />
+              I have permission to publish these rentals and their content. Valid listings and contact details will be public on Keycove.
+            </label>
             <div className="flex gap-3 pt-2">
               <Button variant="outline" onClick={() => setStep(1)} className="gap-2">
                 <ArrowLeft className="h-4 w-4" /> Back
               </Button>
               <Button
-                style={{ background: ACCENT, color: "#3A2410" }}
+                style={{ background: ACCENT, color: "#fff" }}
                 className="font-bold flex-1 gap-2"
-                disabled={validCount === 0 || importing}
+                disabled={!authorized || validCount === 0 || validCount > 200 || importing}
                 onClick={handleImport}
               >
-                {importing ? <><Loader2 className="h-4 w-4 animate-spin" /> Importing…</> : <><Upload className="h-4 w-4" /> Import {validCount} Listing{validCount !== 1 ? "s" : ""}</>}
+                {importing ? <><Loader2 className="h-4 w-4 animate-spin" /> Importing…</> : <><Upload className="h-4 w-4" /> Publish {validCount} Listing{validCount !== 1 ? "s" : ""}</>}
               </Button>
             </div>
           </div>
@@ -558,7 +585,7 @@ export default function ImportListings() {
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link href="/dashboard">
-                <Button style={{ background: ACCENT, color: "#3A2410" }} className="font-bold gap-2 w-full sm:w-auto">
+                <Button style={{ background: ACCENT, color: "#fff" }} className="font-bold gap-2 w-full sm:w-auto">
                   <BarChart3 className="h-4 w-4" /> View Dashboard
                 </Button>
               </Link>
