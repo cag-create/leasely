@@ -86,6 +86,7 @@ const pro: Lesson[] = [
     "/pro",
     "Sign in with your manager account. Use the quick links for tenants, leases, work orders and HOA sites.",
     "Use List property for each rental. Follow the free guide for photos, map checks and publishing. Pro has no extra fee per listing.",
+    "When Pro ends, your branded site and URL go offline. Your newest active rental stays public on the free plan. To switch homes, deactivate it in My listings and activate another. Private records are preserved.",
     "Use the Dashboard for portfolio navigation. If your account shows Free, check the email you signed in with before requesting access.",
   ],
   [

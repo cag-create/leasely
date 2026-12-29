@@ -7,6 +7,8 @@ import { applicationSpeech as voice } from "../shared/applicationSpeech";
 import {
   createListing,
   getDb,
+  getPortalBySubdomain,
+  getPortalByCustomDomain,
   updateListing,
   upsertUserSubscription,
 } from "./db";
@@ -146,7 +148,7 @@ it.runIf(fixture)(
         status: "active",
       });
       await updateListing(p, id, { status: "active" });
-      await createListing(listing);
+      const latest = await createListing(listing);
       await as(id).save(sample);
       await expect(as(1).public(slug)).rejects.toMatchObject({
         code: "NOT_FOUND",
@@ -184,6 +186,18 @@ it.runIf(fixture)(
         terms: "sample",
         visibility: "public",
       });
+      const manager = "portfolio-" + id;
+      await db
+        .update(userSubscriptions)
+        .set({
+          portalSubdomain: manager,
+          customDomain: manager + ".example.org",
+        })
+        .where(eq(userSubscriptions.userId, id));
+      expect(await getPortalBySubdomain(manager)).toBeTruthy();
+      expect(
+        await getPortalByCustomDomain(manager + ".example.org")
+      ).toBeTruthy();
       const hidden = await createListing({ ...listing, status: "private" });
       expect(await endProMembership(sub + "_old")).toBe(false);
       expect(await endProMembership(sub)).toBe(true);
@@ -194,7 +208,17 @@ it.runIf(fixture)(
           .where(eq(marketplaceListings.userId, id));
       const after = await inventory();
       expect(after.find(l => l.id === hidden)?.status).toBe("private");
-      expect(after.filter(l => l.status === "active")).toHaveLength(0);
+      expect(after.filter(l => l.status === "active").map(l => l.id)).toEqual([
+        latest,
+      ]);
+      expect(await getPortalBySubdomain(manager)).toBeNull();
+      expect(
+        await getPortalByCustomDomain(manager + ".example.org")
+      ).toBeNull();
+      await expect(updateListing(p, id, { status: "active" })).rejects.toThrow(
+        "UPGRADE_REQUIRED"
+      );
+      await updateListing(latest, id, { status: "inactive" });
       expect(
         (
           await db.select().from(buyerOffers).where(eq(buyerOffers.owner, id))
