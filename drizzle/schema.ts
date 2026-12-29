@@ -1816,3 +1816,17 @@ export const officeRuns = mysqlTable("keycove_office_runs", {
   done: tinyint("done").notNull().default(0),
   body: mediumtext("body").notNull()
 });
+
+// All owner conversations share one UTC monthly ceiling. Amounts in millionths of USD.
+export const leadershipBudget = mysqlTable("keycove_leadership_budget", {
+  month: varchar("month", { length: 7 }).primaryKey(),
+  used: int("used").notNull().default(0)
+});
+export const leadershipTurns = mysqlTable("keycove_leadership_turns", {
+  id: int("id").autoincrement().primaryKey(),
+  requestId: varchar("requestId",{length:36}).notNull().unique(),
+  owner: int("owner").notNull(),
+  thread: varchar("thread",{length:36}).notNull(),
+  month: varchar("month",{length:7}).notNull(),
+  body: mediumtext("body").notNull(),
+});

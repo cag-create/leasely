@@ -1,3 +1,4 @@
+import LeadershipChat from "./LeadershipChat";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { desks, destination } from "@shared/office";
@@ -112,9 +113,12 @@ export function AgentOffice() {
               <Cloud size={16} /> Keycove · Cloud office
             </div>
             <h3 className="text-2xl font-bold mt-1">Agent Office</h3>
+            <a className="text-teal-200 text-sm underline" href="#leadership">
+              Message leadership
+            </a>
           </div>
           <span className="text-xs rounded-full bg-teal-200 text-teal-950 font-semibold px-3 py-1.5">
-            Economy · No paid AI calls
+            Hourly reports · No AI charges
           </span>
         </div>
         <p className="text-sm text-slate-300 mt-2">
@@ -306,7 +310,11 @@ export function AgentOffice() {
         )}
       </div>
       <div className="border-t bg-slate-50 text-slate-900 p-4 sm:p-6 space-y-3">
-        <h4 className="font-bold text-lg">Leadership room</h4>
+        <h4 id="leadership" className="font-bold text-lg">
+          Leadership room
+        </h4>
+        <LeadershipChat />
+        <h5 className="font-semibold">Automated issue threads</h5>
         <p className="text-sm text-slate-600">
           CEO · COO · Chief of Staff. Visible to Keycove admins. Rules open
           threads when checks flag issues and close them when they clear.

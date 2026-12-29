@@ -39,7 +39,7 @@ export const officeView = adminProcedure
       })),
     };
   });
-async function facts(db: Db) {
+export async function facts(db: Db) {
   const { readMarketplace } = await import("./commandCenter");
   const [open, help, photos, markets, campaign] = await Promise.all([
     db

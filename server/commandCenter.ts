@@ -1,3 +1,4 @@
+import {leadershipRouter} from "./leadership";
 import { officeView } from "./office";
 import { healthReport } from "./productionChecks";
 import { verify } from "node:crypto";
@@ -83,6 +84,7 @@ const snapshot = z
   .strict();
 export const commandCenter = router({
   office: officeView,
+  leadership: leadershipRouter,
   // This endpoint can append only a fresh, signed snapshot. It cannot read data.
   report: publicProcedure
     .input(
