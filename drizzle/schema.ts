@@ -1807,3 +1807,12 @@ export const teamReports = mysqlTable("keycove_team_reports", {
   report: text("report").notNull(),
   recorded: timestamp("recorded").defaultNow().notNull(),
 });
+
+// One durable, fenced Keycove office run per UTC window.
+export const officeRuns = mysqlTable("keycove_office_runs", {
+  slot: int("slot").primaryKey(),
+  token: varchar("token",{length:36}).notNull(),
+  touched: timestamp("touched").notNull().defaultNow(),
+  done: tinyint("done").notNull().default(0),
+  body: mediumtext("body").notNull()
+});

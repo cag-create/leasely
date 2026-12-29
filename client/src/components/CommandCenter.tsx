@@ -1,3 +1,4 @@
+import { AgentOffice } from "./AgentOffice";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
@@ -70,6 +71,7 @@ export default function CommandCenter() {
           Refresh
         </button>
       </header>
+      <AgentOffice />
       <h3 className="font-semibold">Live marketplace</h3>
       {counts(live)}
       <section className="border bg-card rounded-2xl p-4 space-y-2">
@@ -77,10 +79,12 @@ export default function CommandCenter() {
         {q.data.monitor ? (
           <>
             <p className="text-sm text-muted-foreground">
-              Every 15 minutes · Last run{" "}
-              {new Date(q.data.monitor.time).toLocaleString()}
+              Hourly · Last run {new Date(q.data.monitor.time).toLocaleString()}
             </p>
-            {Date.now() - q.data.monitor.time > 20 * 60000 && (
+            {!!q.data.monitor.recovered?.length && (
+              <p>Recovered on retry · {q.data.monitor.recovered.join(", ")}</p>
+            )}
+            {Date.now() - q.data.monitor.time > 70 * 60000 && (
               <p role="alert">Check overdue. Last results may be stale.</p>
             )}
             <div className="flex flex-wrap gap-2">
@@ -112,11 +116,10 @@ export default function CommandCenter() {
         <>
           <div>
             <h3 className="font-semibold">
-              Team report · {new Date(r.time).toLocaleString()}
+              Last outreach snapshot · {new Date(r.time).toLocaleString()}
             </h3>
             <p className="text-sm text-muted-foreground">
-              Status at the last check. Weekday updates run on Chad’s Mac. Open
-              a chat in Codex for its latest activity.
+              Mailbox tracking is manual. Check support@keycove.net in Gmail.
             </p>
           </div>
           {counts(pipeline)}
@@ -133,10 +136,10 @@ export default function CommandCenter() {
                 ],
               ])}
               <p className="text-sm text-muted-foreground">
-                Replies update with the team briefing. Listing counts refresh
-                every minute and include public rentals and offers created since
-                outreach by matching verified accounts or confirmed listing
-                links. Each link counts once.
+                Replies reflect the last saved outreach report. Listing counts
+                refresh every minute and include public rentals and offers
+                created since outreach by matching verified accounts or
+                confirmed listing links. Each link counts once.
               </p>
               <ul className="divide-y">
                 {outreach.map(r => (
@@ -179,76 +182,85 @@ export default function CommandCenter() {
             </section>
           )}
           <div className="rounded-2xl border-l-4 border-teal-600 bg-teal-50 p-5 text-slate-900">
-            <h3 className="font-bold mb-1">Owner briefing</h3>
+            <h3 className="font-bold mb-1">Archived owner briefing</h3>
             <p>{r.note}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {["All", "Leadership", "Departments", "Needs attention"].map(f => (
-              <button
-                key={f}
-                className="rounded-full border py-2 px-4 text-sm aria-pressed:bg-teal-800 aria-pressed:text-white"
-                aria-pressed={filter === f}
-                onClick={() => setFilter(f)}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {r.agents
-              .filter(
-                a =>
-                  filter === "All" ||
-                  (filter === "Leadership"
-                    ? a.boss !== "Chief of Staff"
-                    : filter === "Departments"
-                      ? a.boss === "Chief of Staff"
-                      : ["blocked", "failed", "interrupted"].includes(a.state))
-              )
-              .map(a => (
-                <article
-                  className="p-5 border rounded-2xl bg-card flex flex-col gap-3 min-w-0"
-                  key={a.id}
-                >
-                  <div className="flex flex-wrap items-start gap-2 justify-between">
-                    <div>
-                      <h4 className="font-bold text-lg">{a.role}</h4>
-                      <p className="text-sm text-muted-foreground">
-                        Reports to {a.boss}
-                      </p>
+          <details>
+            <summary className="font-semibold cursor-pointer">
+              Archived desktop reports
+            </summary>{" "}
+            <div className="flex flex-wrap gap-2">
+              {["All", "Leadership", "Departments", "Needs attention"].map(
+                f => (
+                  <button
+                    key={f}
+                    className="rounded-full border py-2 px-4 text-sm aria-pressed:bg-teal-800 aria-pressed:text-white"
+                    aria-pressed={filter === f}
+                    onClick={() => setFilter(f)}
+                  >
+                    {f}
+                  </button>
+                )
+              )}
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              {r.agents
+                .filter(
+                  a =>
+                    filter === "All" ||
+                    (filter === "Leadership"
+                      ? a.boss !== "Chief of Staff"
+                      : filter === "Departments"
+                        ? a.boss === "Chief of Staff"
+                        : ["blocked", "failed", "interrupted"].includes(
+                            a.state
+                          ))
+                )
+                .map(a => (
+                  <article
+                    className="p-5 border rounded-2xl bg-card flex flex-col gap-3 min-w-0"
+                    key={a.id}
+                  >
+                    <div className="flex flex-wrap items-start gap-2 justify-between">
+                      <div>
+                        <h4 className="font-bold text-lg">{a.role}</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Reports to {a.boss}
+                        </p>
+                      </div>
+                      <span
+                        className={
+                          "text-xs rounded-full px-3 py-1 " +
+                          (a.state === "completed"
+                            ? "bg-emerald-100 text-emerald-900"
+                            : "bg-amber-100 text-amber-900")
+                        }
+                      >
+                        {states[a.state]}
+                      </span>
                     </div>
-                    <span
-                      className={
-                        "text-xs rounded-full px-3 py-1 " +
-                        (a.state === "completed"
-                          ? "bg-emerald-100 text-emerald-900"
-                          : "bg-amber-100 text-amber-900")
-                      }
-                    >
-                      {states[a.state]}
-                    </span>
-                  </div>
-                  <p className="text-sm leading-6 break-words">{a.brief}</p>
-                  <div className="mt-auto flex flex-wrap gap-2 justify-between items-center">
-                    <span className="text-xs text-muted-foreground">
-                      {a.at
-                        ? new Date(a.at * 1000).toLocaleString()
-                        : "Pending"}
-                    </span>
-                    <a
-                      className="text-sm font-semibold underline inline-flex items-center gap-1"
-                      href={"codex://threads/" + a.id}
-                    >
-                      Open chat <ArrowUpRight size={15} />
-                    </a>
-                  </div>
-                </article>
-              ))}
-            {filter === "Needs attention" &&
-              !r.agents.some(a =>
-                ["blocked", "failed", "interrupted"].includes(a.state)
-              ) && <p>No blocked, failed or interrupted runs reported.</p>}
-          </div>
+                    <p className="text-sm leading-6 break-words">{a.brief}</p>
+                    <div className="mt-auto flex flex-wrap gap-2 justify-between items-center">
+                      <span className="text-xs text-muted-foreground">
+                        {a.at
+                          ? new Date(a.at * 1000).toLocaleString()
+                          : "Pending"}
+                      </span>
+                      <a
+                        className="text-sm font-semibold underline inline-flex items-center gap-1"
+                        href={"codex://threads/" + a.id}
+                      >
+                        Open chat <ArrowUpRight size={15} />
+                      </a>
+                    </div>
+                  </article>
+                ))}
+              {filter === "Needs attention" &&
+                !r.agents.some(a =>
+                  ["blocked", "failed", "interrupted"].includes(a.state)
+                ) && <p>No blocked, failed or interrupted runs reported.</p>}
+            </div>
+          </details>{" "}
           {history.length > 0 && (
             <details>
               <summary className="cursor-pointer font-semibold">

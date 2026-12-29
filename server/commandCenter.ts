@@ -1,3 +1,4 @@
+import { officeView } from "./office";
 import { healthReport } from "./productionChecks";
 import { verify } from "node:crypto";
 import { z } from "zod";
@@ -81,6 +82,7 @@ const snapshot = z
   })
   .strict();
 export const commandCenter = router({
+  office: officeView,
   // This endpoint can append only a fresh, signed snapshot. It cannot read data.
   report: publicProcedure
     .input(
@@ -107,111 +109,114 @@ export const commandCenter = router({
   view: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const [rentals, offers, history] = await Promise.all([
-      db
-        .select({ n: count() })
-        .from(marketplaceListings)
-        .where(eq(marketplaceListings.status, "active")),
-      db
-        .select({ n: count() })
-        .from(buyerOffers)
-        .where(eq(buyerOffers.visibility, "public")),
-      db.select().from(teamReports).orderBy(desc(teamReports.id)).limit(30),
-    ]);
-    const reports = history
-      .map(r => snapshot.parse(JSON.parse(r.report)))
-      .sort((a, b) => b.time - a.time);
-    // Preserve the last outreach register if another department sends a general update.
-    const register = reports.find(x => x.campaign)?.campaign ?? [];
-    const sent = register.filter(
-      r => r.sentAt !== null && r.status !== "bounced"
-    );
-    const emails = sent.flatMap(r => (r.email ? [r.email] : []));
-    const paths = sent.flatMap(r => r.confirmed);
-    const leads = emails.length
-      ? await db
-          .select({ id: users.id, email: users.email })
-          .from(users)
-          .where(and(eq(users.emailVerified, 1), inArray(users.email, emails)))
-      : [];
-    const ids = leads.map(l => l.id);
-    const rentalIds = paths
-      .filter(p => p.startsWith("/listing/"))
-      .map(p => Number(p.split("/")[2]));
-    const offerIds = paths
-      .filter(p => p.startsWith("/buy/"))
-      .map(p => p.split("/")[2]);
-    const m = marketplaceListings,
-      o = buyerOffers;
-    const homes =
-      ids.length || rentalIds.length
-        ? await db
-            .select({
-              id: m.id,
-              owner: m.userId,
-              created: sql<number>`UNIX_TIMESTAMP(${m.createdAt}) * 1000`,
-            })
-            .from(m)
-            .where(
-              and(
-                eq(m.status, "active"),
-                or(inArray(m.userId, ids), inArray(m.id, rentalIds))
-              )
-            )
-        : [];
-    const sales =
-      ids.length || offerIds.length
-        ? await db
-            .select({
-              id: o.code,
-              owner: o.owner,
-              created: sql<number>`UNIX_TIMESTAMP(${o.created}) * 1000`,
-            })
-            .from(o)
-            .where(
-              and(
-                eq(o.visibility, "public"),
-                or(inArray(o.owner, ids), inArray(o.code, offerIds))
-              )
-            )
-        : [];
-    const listings = [
-      ...homes.map(h => ({ ...h, path: "/listing/" + h.id })),
-      ...sales.map(h => ({ ...h, path: "/buy/" + h.id })),
-    ];
-    const taken = new Set<string>();
-    const outreach = register.map(row => {
-      const owner = leads.find(
-        u => u.email?.toLowerCase() === row.email?.toLowerCase()
-      )?.id;
-      const links = listings
-        .filter(l => {
-          if (
-            !row.sentAt ||
-            row.status === "bounced" ||
-            Number(l.created) < row.sentAt ||
-            taken.has(l.path)
-          )
-            return false;
-          if (owner !== l.owner && !row.confirmed.includes(l.path))
-            return false;
-          taken.add(l.path);
-          return true;
-        })
-        .map(l => l.path);
-      const { email, confirmed, ...info } = row;
-      return { ...info, links };
-    });
-    return {
-      monitor: healthReport(),
-      outreach,
-      rentals: rentals[0].n,
-      offers: offers[0].n,
-      latest: reports[0] ? { ...reports[0], campaign: undefined } : null,
-      history: reports
-        .filter((r, i) => i > 0 && reports[i - 1].time !== r.time)
-        .slice(0, 6)
-        .map(({ time, note }) => ({ time, note })),
-    };
+    return { monitor: healthReport(), ...(await readMarketplace(db)) };
   }),
 });
+export async function readMarketplace(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>
+) {
+  const [rentals, offers, history] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(marketplaceListings)
+      .where(eq(marketplaceListings.status, "active")),
+    db
+      .select({ n: count() })
+      .from(buyerOffers)
+      .where(eq(buyerOffers.visibility, "public")),
+    db.select().from(teamReports).orderBy(desc(teamReports.id)).limit(30),
+  ]);
+  const reports = history
+    .map(r => snapshot.parse(JSON.parse(r.report)))
+    .sort((a, b) => b.time - a.time);
+  // Preserve the last outreach register if another department sends a general update.
+  const register = reports.find(x => x.campaign)?.campaign ?? [];
+  const sent = register.filter(
+    r => r.sentAt !== null && r.status !== "bounced"
+  );
+  const emails = sent.flatMap(r => (r.email ? [r.email] : []));
+  const paths = sent.flatMap(r => r.confirmed);
+  const leads = emails.length
+    ? await db
+        .select({ id: users.id, email: users.email })
+        .from(users)
+        .where(and(eq(users.emailVerified, 1), inArray(users.email, emails)))
+    : [];
+  const ids = leads.map(l => l.id);
+  const rentalIds = paths
+    .filter(p => p.startsWith("/listing/"))
+    .map(p => Number(p.split("/")[2]));
+  const offerIds = paths
+    .filter(p => p.startsWith("/buy/"))
+    .map(p => p.split("/")[2]);
+  const m = marketplaceListings,
+    o = buyerOffers;
+  const homes =
+    ids.length || rentalIds.length
+      ? await db
+          .select({
+            id: m.id,
+            owner: m.userId,
+            created: sql<number>`UNIX_TIMESTAMP(${m.createdAt}) * 1000`,
+          })
+          .from(m)
+          .where(
+            and(
+              eq(m.status, "active"),
+              or(inArray(m.userId, ids), inArray(m.id, rentalIds))
+            )
+          )
+      : [];
+  const sales =
+    ids.length || offerIds.length
+      ? await db
+          .select({
+            id: o.code,
+            owner: o.owner,
+            created: sql<number>`UNIX_TIMESTAMP(${o.created}) * 1000`,
+          })
+          .from(o)
+          .where(
+            and(
+              eq(o.visibility, "public"),
+              or(inArray(o.owner, ids), inArray(o.code, offerIds))
+            )
+          )
+      : [];
+  const listings = [
+    ...homes.map(h => ({ ...h, path: "/listing/" + h.id })),
+    ...sales.map(h => ({ ...h, path: "/buy/" + h.id })),
+  ];
+  const taken = new Set<string>();
+  const outreach = register.map(row => {
+    const owner = leads.find(
+      u => u.email?.toLowerCase() === row.email?.toLowerCase()
+    )?.id;
+    const links = listings
+      .filter(l => {
+        if (
+          !row.sentAt ||
+          row.status === "bounced" ||
+          Number(l.created) < row.sentAt ||
+          taken.has(l.path)
+        )
+          return false;
+        if (owner !== l.owner && !row.confirmed.includes(l.path)) return false;
+        taken.add(l.path);
+        return true;
+      })
+      .map(l => l.path);
+    const { email, confirmed, ...info } = row;
+    return { ...info, links };
+  });
+  return {
+    outreach,
+    rentals: rentals[0].n,
+    offers: offers[0].n,
+    latest: reports[0] ? { ...reports[0], campaign: undefined } : null,
+    history: reports
+      .filter((r, i) => i > 0 && reports[i - 1].time !== r.time)
+      .slice(0, 6)
+      .map(({ time, note }) => ({ time, note })),
+  };
+}

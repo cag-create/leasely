@@ -57,8 +57,11 @@ export async function probe() {
     })
   );
 }
-let latest: { time: number; checks: Awaited<ReturnType<typeof probe>> } | null =
-  null;
+let latest: {
+  recovered: string[];
+  time: number;
+  checks: Awaited<ReturnType<typeof probe>>;
+} | null = null;
 export const healthReport = () => latest;
 export function startMonitor(alert: (names: string[]) => Promise<boolean>) {
   let last = "",
@@ -68,11 +71,18 @@ export function startMonitor(alert: (names: string[]) => Promise<boolean>) {
     running = true;
     try {
       let checks = await probe();
-      if (checks.some(c => !c.ok)) {
+      const failed = checks.filter(c => !c.ok).map(c => c.name);
+      if (failed.length) {
         await new Promise(resolve => setTimeout(resolve, 15000));
         checks = await probe();
       }
-      latest = { time: Date.now(), checks };
+      latest = {
+        time: Date.now(),
+        checks,
+        recovered: checks
+          .filter(c => c.ok && failed.includes(c.name))
+          .map(c => c.name),
+      };
       const failures = checks.filter(c => !c.ok).map(c => c.name);
       if (!failures.length) last = "";
       else if (last !== failures.join(",") && (await alert(failures)))
@@ -84,5 +94,5 @@ export function startMonitor(alert: (names: string[]) => Promise<boolean>) {
     }
   };
   setTimeout(run, 45000).unref();
-  setInterval(run, 15 * 60 * 1000).unref();
+  setInterval(run, 60 * 60 * 1000).unref();
 }

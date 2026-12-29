@@ -1,3 +1,4 @@
+import {startOffice} from "../office";
 import {startMonitor} from "../productionChecks";
 import {standalone,eventPath,redrockClient} from "../redrock";
 /**
@@ -190,6 +191,7 @@ let schedulerHandle: ReturnType<typeof setInterval> | null = null;
 export function startAutomationSweepScheduler(): void {
   if (schedulerHandle) return;
   if (process.env.NODE_ENV === "production" && new URL(APP_URL).hostname==="keycove.net") {
+    startOffice();
     startMonitor(names=>sendEmail({
       to:adminEmailTarget(), subject:"Keycove production check failed",
       html:"<p>These checks failed twice: "+names.join(", ")+".</p><p>See <a href='https://keycove.net/admin?tab=command'>Command center</a> for current status.</p>"
