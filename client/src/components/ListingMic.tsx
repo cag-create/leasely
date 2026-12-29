@@ -237,22 +237,28 @@ function SpeechPanel({
   Object.assign(values, corrections);
   const keys = Object.keys(values);
   const unresolved = skipped.filter(k => !Object.hasOwn(corrections, k));
-  const showDate =
-    scope === "tenant" && (mode === "auto" || mode === "moveInDate");
-  const preview = showDate
-    ? Object.keys(labels).filter(k => k === "moveInDate" || keys.includes(k))
+  const dateFields =
+    scope && ["tenant", "lease", "upload", "leaseRecord"].includes(scope)
+      ? Object.keys(labels).filter(
+          k => /date$/i.test(k) && (mode === "auto" || mode === k)
+        )
+      : [];
+  const preview = dateFields.length
+    ? Object.keys(labels).filter(
+        k => dateFields.includes(k) || keys.includes(k)
+      )
     : keys;
-  const markDate =
-    showDate && !values.moveInDate && skipped.includes("moveInDate")
+  const suggestions =
+    scope && dateFields.some(k => unresolved.includes(k))
       ? applicationSpeech(
-          "tenant",
+          scope,
           text.replace(
             /\bmark(?=\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b)/gi,
             "March"
           ),
           mode
-        ).values.moveInDate
-      : undefined;
+        ).values
+      : {};
   function fix(k: string, value: string) {
     edited.current = true;
     correct(old => ({ ...old, [k]: value }));
@@ -339,35 +345,36 @@ function SpeechPanel({
               >
                 <dt>{labels[k]}</dt>
                 <dd className="font-semibold break-words">
-                  {k === "moveInDate" && !values[k] ? (
+                  {scope && dateFields.includes(k) && !values[k] ? (
                     <div className="space-y-1">
                       <p className="text-amber-900">
                         {unresolved.includes(k)
                           ? "Date unclear. Confirm before applying."
                           : "No date heard"}
                       </p>
-                      {markDate && (
+                      {unresolved.includes(k) && suggestions[k] && (
                         <button
                           type="button"
                           disabled={live}
                           className="text-indigo-800 underline py-2"
-                          onClick={() => fix(k, markDate)}
+                          onClick={() => fix(k, suggestions[k])}
                         >
-                          Use March {Number(markDate.slice(-2))},{" "}
-                          {markDate.slice(0, 4)}
+                          Use March {Number(suggestions[k].slice(-2))},{" "}
+                          {suggestions[k].slice(0, 4)}
                         </button>
                       )}
                       <input
                         type="date"
-                        aria-label="Move-in date"
+                        aria-label={
+                          k === "moveInDate" ? "Move-in date" : labels[k]
+                        }
                         className="w-full min-w-0 rounded border bg-white p-2 text-base"
                         disabled={live}
                         onChange={e => {
                           const date = e.target.value;
                           if (
                             date &&
-                            applicationSpeech("tenant", date, "moveInDate")
-                              .values.moveInDate
+                            applicationSpeech(scope, date, k).values[k]
                           )
                             fix(k, date);
                         }}
@@ -431,7 +438,7 @@ function SpeechPanel({
               disabled={
                 live ||
                 !keys.length ||
-                (showDate && unresolved.includes("moveInDate"))
+                dateFields.some(k => unresolved.includes(k))
               }
               onClick={() => {
                 onApplied?.(values, !edited.current && !unresolved.length);

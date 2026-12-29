@@ -260,3 +260,80 @@ it("separates the date from Green even when the month is misheard", () => {
     voice("tenant", "last name Green moving date February 30 2027").values
   ).toEqual({ lastName: "Green" });
 });
+
+it("maps the spoken form labels to the actual tenant, lease and repair fields", () => {
+  expect(
+    voice(
+      "tenant",
+      "first name Alex last name Green moving date March 1st 2027 email alex at example dot com phone 2025550143 rent 1600 deposit 2000 notes call ahead"
+    ).values
+  ).toEqual({
+    firstName: "Alex",
+    lastName: "Green",
+    moveInDate: "2027-03-01",
+    email: "alex@example.com",
+    phone: "2025550143",
+    monthlyRent: "1600",
+    securityDeposit: "2000",
+    notes: "call ahead",
+  });
+  const lease =
+    "tenant full name Alex Green tenant email address alex at example dot com street address 100 Main Street city Memphis zip 38111 lease start date March 1st 2027 lease end date February 29 2028 monthly rent 1600 security deposit 2000 rent due day of month first late fee 50";
+  const common = {
+    tenant_name: "Alex Green",
+    tenant_email: "alex@example.com",
+    property_address: "100 Main Street",
+    property_city: "Memphis",
+    property_zip: "38111",
+    lease_start_date: "2027-03-01",
+    lease_end_date: "2028-02-29",
+    monthly_rent: "1600",
+    security_deposit: "2000",
+    rent_due_day: "1",
+    late_fee: "50",
+  };
+  expect(voice("upload", lease + " state Tennessee").values).toEqual({
+    ...common,
+    state: "TN",
+  });
+  expect(
+    voice(
+      "lease",
+      lease +
+        " early termination fee 3200 notice required thirty days pets allowed No authorized occupants Alex Green"
+    ).values
+  ).toEqual({
+    ...common,
+    early_termination_fee: "3200",
+    early_termination_notice_days: "30",
+    pets_allowed: "No",
+    occupants: "Alex Green",
+  });
+  expect(
+    voice(
+      "leaseRecord",
+      "lease start date March 1 2027 lease end date February 29 2028 rent 1600 deposit 2000 lease type month to month"
+    ).values
+  ).toEqual({
+    startDate: "2027-03-01",
+    endDate: "2028-02-29",
+    monthlyRent: "1600",
+    securityDeposit: "2000",
+    leaseType: "month_to_month",
+  });
+  expect(
+    voice(
+      "work",
+      "issue title Kitchen sink issue description Water under sink category plumbing priority high property address 100 Main Street tenant full name Alex Green tenant email address alex at example dot com tenant phone number 2025550143"
+    ).values
+  ).toEqual({
+    title: "Kitchen sink",
+    description: "Water under sink",
+    category: "plumbing",
+    priority: "high",
+    propertyAddress: "100 Main Street",
+    tenantName: "Alex Green",
+    tenantEmail: "alex@example.com",
+    tenantPhone: "2025550143",
+  });
+});

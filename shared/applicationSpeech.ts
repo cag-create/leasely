@@ -41,6 +41,7 @@ export const voiceFields = {
     notes: "Notes",
   },
   leaseRecord: {
+    leaseType: "Lease type",
     startDate: "Start date",
     endDate: "End date",
     monthlyRent: "Monthly rent",
@@ -48,13 +49,16 @@ export const voiceFields = {
   },
   lease: {
     ...partyFields,
+    early_termination_fee: "Early termination fee",
+    early_termination_notice_days: "Notice required",
+    pets_allowed: "Pets allowed",
     landlord_address: "Landlord address",
     landlord_phone: "Landlord phone",
     utilities: "Utilities",
     parking: "Parking",
     occupants: "Occupants",
   },
-  upload: partyFields,
+  upload: { ...partyFields, state: "State" },
   work: {
     ...issueFields,
     propertyAddress: "Property address",
@@ -199,8 +203,33 @@ function parse(k: string, raw: string) {
       "landscaping",
       "other",
     ].find(x => x === v.toLowerCase().replace(" ", "_"));
+  if (k === "leaseType")
+    return ["fixed_term", "month_to_month", "week_to_week"].find(
+      option => option === v.toLowerCase().replace(/[ -]+/g, "_")
+    );
+  if (k === "early_termination_notice_days") {
+    const n = numberText(v.replace(/\s+days?$/i, ""));
+    return /^\d{1,3}$/.test(n) ? n : undefined;
+  }
   if (k === "rent_due_day") {
-    const n = numberText(v);
+    const ordinal = v
+      .toLowerCase()
+      .replace(/^the /, "")
+      .replace(/(\d)(st|nd|rd|th)$/, "$1");
+    const day = [
+      "first",
+      "second",
+      "third",
+      "fourth",
+      "fifth",
+      "sixth",
+      "seventh",
+      "eighth",
+      "ninth",
+      "tenth",
+    ].indexOf(ordinal);
+    if (day >= 0) return String(day + 1);
+    const n = numberText(ordinal);
     return /^([1-9]|1\d|2[0-8])$/.test(n) ? n : undefined;
   }
   if (k === "zip" || k === "property_zip") {
@@ -227,6 +256,7 @@ function parse(k: string, raw: string) {
       "monthly_rent",
       "security_deposit",
       "late_fee",
+      "early_termination_fee",
       "purchasePrice",
       "currentValue",
       "amount",
@@ -300,7 +330,24 @@ export function applicationSpeech(
       aliases.set("email address", "email");
       aliases.set("phone number", "phone");
     }
+    if (scope === "leaseRecord") {
+      aliases.set("lease start date", "startDate");
+      aliases.set("lease end date", "endDate");
+      aliases.set("lease begins", "startDate");
+      aliases.set("lease ends", "endDate");
+    }
+    if (scope === "lease") {
+      aliases.set("authorized occupants", "occupants");
+      aliases.set("landlord mailing address", "landlord_address");
+      aliases.set("manager phone", "landlord_phone");
+      aliases.set("landlord manager phone", "landlord_phone");
+      aliases.set("early termination notice", "early_termination_notice_days");
+    }
     if (scope === "lease" || scope === "upload") {
+      aliases.set("zip", "property_zip");
+      aliases.set("rent due day of month", "rent_due_day");
+      aliases.set("rent due day of the month", "rent_due_day");
+      aliases.set("tenant email address", "tenant_email");
       aliases.set("rent", "monthly_rent");
       aliases.set("deposit", "security_deposit");
       aliases.set("property address", "property_address");
@@ -311,8 +358,17 @@ export function applicationSpeech(
       aliases.set("lease ends", "lease_end_date");
       aliases.set("rent due day", "rent_due_day");
     }
-    if (scope === "work" || scope === "repair")
+    if (scope === "work") {
+      aliases.set("tenant full name", "tenantName");
+      aliases.set("tenant email address", "tenantEmail");
+      aliases.set("tenant phone number", "tenantPhone");
+    }
+    if (scope === "work" || scope === "repair") {
+      aliases.set("issue title", "title");
+      aliases.set("work order title", "title");
+      aliases.set("issue description", "description");
       aliases.set("issue", "description");
+    }
     if (scope === "hoa") aliases.set("hoa name", "hoaName");
     const pattern = new RegExp(
       "\\b(" +
@@ -335,6 +391,7 @@ export function applicationSpeech(
         .replace(/\bmove[‐‑–—]in date\b/gi, "move in date")
         .replace(/\s+/g, " ");
     }
+    text = text.replace(/\s+/g, " ");
     const hits = Array.from(text.matchAll(pattern));
     hits.forEach((hit, i) =>
       put(
