@@ -12,6 +12,7 @@ vi.mock("./db", () => ({
   getListingById: vi.fn().mockResolvedValue(null),
   getListingsByUserId: vi.fn().mockResolvedValue([]),
   createListing: vi.fn().mockResolvedValue(1),
+  createCrmProperty: vi.fn().mockResolvedValue(1),
   updateListing: vi.fn().mockResolvedValue(undefined),
   deleteListing: vi.fn().mockResolvedValue(undefined),
   incrementViewCount: vi.fn().mockResolvedValue(undefined),
@@ -145,7 +146,7 @@ describe("marketplace.createListing", () => {
     expect(result.id).toBe(1);
   });
 
-  it("throws FORBIDDEN when free tier user already has a listing", async () => {
+  it("allows a second free rental listing", async () => {
     const { countUserListings } = await import("./db");
     vi.mocked(countUserListings).mockResolvedValueOnce(1);
 
@@ -162,7 +163,20 @@ describe("marketplace.createListing", () => {
         bedrooms: "1",
         bathrooms: "1",
       })
-    ).rejects.toThrow("UPGRADE_REQUIRED");
+    ).resolves.toMatchObject({ success: true });
+  });
+
+  it("accepts multiple authorized rentals on a free plan", async () => {
+    const caller = appRouter.createCaller(createCtx(mockUser));
+    const listing = {
+      title: "Test home", address: "123 Main", city: "Charlotte", state: "NC",
+      zip: "28202", monthlyRent: 1000, bedrooms: "1", bathrooms: "1",
+    };
+    const listings = [listing, { ...listing, address: "125 Main" }];
+    await expect(caller.marketplace.importListings({ authorized: true, listings }))
+      .resolves.toEqual({ imported: 2, errors: [] });
+    await expect(caller.marketplace.importListings({ listings } as any))
+      .rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("throws UNAUTHORIZED for unauthenticated user", async () => {

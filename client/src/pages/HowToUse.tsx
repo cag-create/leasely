@@ -55,7 +55,7 @@ const STEPS: Step[] = [
     title: "Add your properties",
     body: "List a single rental, or set up a whole apartment complex with per-unit pricing. Listings appear on the public marketplace so renters can find and apply.",
     points: [
-      "One listing is free even before you upgrade",
+      "Unlimited rental and purchase listings are free",
       "Import existing listings in bulk",
       "Group units under a complex for multi-unit buildings",
     ],
@@ -244,7 +244,7 @@ export default function HowToUse() {
               <ul className="mt-3 space-y-1.5">
                 {[
                   "Register your license + specialties, then get approved",
-                  "Approved agents get unlimited free marketplace listings — no Pro needed",
+                  "All accounts include unlimited free marketplace listings",
                   "Leads land on your Agent Dashboard with an email + notification",
                   "Work the lead; Keycove invoices the referral fee on close",
                 ].map((p) => (

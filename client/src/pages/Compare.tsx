@@ -12,7 +12,7 @@ const FEATURES = [
     category: "Listings & Marketing",
     items: [
       { label: "Property Listings", values: [true, true, true, true, true, true] },
-      { label: "Unlimited Listings — Flat Rate", values: [true, false, false, false, true, true] },
+      { label: "Unlimited listings", values: [true, false, false, false, true, true] },
       { label: "Map View", values: [true, false, false, false, true, true] },
       { label: "QR Code per Listing", values: [true, false, false, false, false, false] },
       { label: "Branded Portal (yourname.domain)", values: [true, false, false, false, false, false] },
@@ -162,7 +162,7 @@ export default function Compare() {
           <div className="px-6 py-4 bg-muted/20 border-t border-border">
             <p className="text-xs text-muted-foreground">
               * Competitor pricing from their published plans as of Nov 2026: Buildium from $65/mo (Essential), $202/mo (Growth), $420/mo (Premium). Avail has a free plan; Unlimited Plus is $9/unit/mo. TurboTenant has a free plan; paid plans are $12.42–$16.48/mo. AppFolio is quote-only (roughly $1.49/unit with a 50-unit / ~$298/mo minimum). Zillow &amp; Apartments.com charge listing/lead fees. &ldquo;—&rdquo; means we couldn&apos;t confirm it from public information; competitors change features and prices often, so check their sites.
-              <strong className="text-foreground"> Keycove Pro is $25/mo flat — unlimited listings, AI fraud screening included, no per-unit pricing, no cut of your work orders.</strong>
+              <strong className="text-foreground"> Keycove Pro is $25/mo flat — portfolio migration, AI application summaries, no per-unit pricing, no cut of your work orders.</strong>
             </p>
           </div>
         </div>
@@ -171,12 +171,12 @@ export default function Compare() {
         <div className="mt-10 rounded-2xl bg-[#1B2B5E] text-white p-8 text-center space-y-4">
           <h2 className="text-2xl font-black">Ready to switch to Keycove?</h2>
           <p className="text-blue-100">
-            Unlimited listings + AI screening + instant payouts — all for $25/mo flat. No per-unit pricing and no cut of your work orders.
+            Publish unlimited rentals and purchase offers for free. Pro adds portfolio migration, AI application summaries and rent collection by invitation.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link href="/pricing">
               <Button className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 text-white gap-2 h-11 px-6">
-                See Pricing <ArrowRight className="h-4 w-4" />
+                Explore Pro <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
             <Link href="/marketplace">

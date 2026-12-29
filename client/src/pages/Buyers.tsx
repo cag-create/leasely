@@ -1,3 +1,4 @@
+import { useAuth } from "@/_core/hooks/useAuth";
 import {FormMic} from "@/components/ListingMic";
 import {Conversation,PortalLink} from "./ApplicantInbox";
 import { MapView } from "@/components/Map";
@@ -243,7 +244,9 @@ export default function BuyerApplication() {
 }
 
 export function BuyerDesk() {
-  const q = trpc.buyers.mine.useQuery();
+  const { user, loading } = useAuth();
+  const q = trpc.buyers.mine.useQuery(undefined, { enabled: !!user });
+  const isPro = !!q.data?.isPro;
   const reload = () => {
     void q.refetch();
   };
@@ -272,16 +275,29 @@ export function BuyerDesk() {
     onSuccess: () => toast.success("Invitation accepted for delivery"),
     onError: fail,
   });
+  if (loading) return <p className="p-6">Loading…</p>;
+  if (!user) return (
+    <main className="max-w-lg mx-auto px-6 py-16 space-y-5">
+      <h1 className="text-3xl font-bold">List a home for sale</h1>
+      <p>Publish unlimited purchase and financing offers for free. Sign in to create your first listing or manage existing offers.</p>
+      <Button asChild><a href="/login?next=/buyers">Sign in to list a home</a></Button>
+    </main>
+  );
   return (
     <DashboardLayout>
       <main className="mx-auto max-w-3xl p-4 space-y-5">
+        {isPro && <>
         <a className="underline" href="/applications">
           Rental applications
         </a>
         <a className="underline ml-4" href="/agreements">
           Contracts &amp; leases
         </a>
-        <h1 className="text-2xl font-bold">Buyer applications</h1>
+        </>}
+        <h1 className="text-2xl font-bold">Purchase listings and applications</h1>
+        {q.data && !isPro && <p className="rounded-xl bg-teal-50 p-4 text-teal-950">
+          Publish unlimited offers and contact applicants for free. <a className="underline" href="/pro">Explore Pro</a> for email invitations, AI summaries, approvals and contracts.
+        </p>}
         <p>
           Create a private link first. Publish only when you’re ready for
           marketplace inquiries.
@@ -405,7 +421,7 @@ export function BuyerDesk() {
                   >
                     Copy buyer link
                   </Button>
-                  <form
+                  {isPro && <form
                     className="flex gap-2 flex-wrap"
                     onSubmit={e => {
                       e.preventDefault();
@@ -426,7 +442,7 @@ export function BuyerDesk() {
                     <Button disabled={invite.isPending}>
                       Email application
                     </Button>
-                  </form>
+                  </form>}
                 </>
               )}
               <h3 className="font-semibold">
@@ -468,9 +484,10 @@ export function BuyerDesk() {
                   ) : (
                     <>
                       <p>Application terms not accepted on file</p>
-                      <PrivateTerms code={o.code} request={r} />
+                      {isPro && <PrivateTerms code={o.code} request={r} />}
                     </>
                   )}
+                  {isPro && <>
                   <div className="p-4 bg-slate-50 text-slate-900 space-y-2 rounded-lg">
                     <strong>AI application summary</strong>
                     <p>
@@ -540,6 +557,7 @@ export function BuyerDesk() {
                       </Button>
                     )
                   )}
+                  </>}
                   {!r.reviewed && (
                     <Button
                       onClick={() => review.mutate({ id: r.id, code: o.code })}

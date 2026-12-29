@@ -3,7 +3,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { z } from "zod";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { buyerRequests as r, buyerOffers as o } from "../drizzle/schema";
-import { getDb, getUserById } from "./db";
+import { getDb, getUserById, getUserSubscription } from "./db";
 import { sendEmail } from "./_core/email";
 import { escapeText } from "./actionQueue";
 type Request = typeof r.$inferSelect;
@@ -103,13 +103,14 @@ export async function buyerWork(id: number) {
     row.alertAt = new Date();
     await save({ alertAt: row.alertAt });
   }
-  if (!row.aiReview) {
+  const pro = (await getUserSubscription(offer.owner))?.tier === "paid";
+  if (pro && !row.aiReview) {
     row.aiReview = await summarize(row).catch(() => null);
     if (row.aiReview) await save({ aiReview: row.aiReview });
   }
   await save({
     nextWork:
-      (row.alertAt && row.aiReview) || row.attempts >= 6
+      (row.alertAt && (!pro || row.aiReview)) || row.attempts >= 6
         ? null
         : new Date(Date.now() + 60000 * row.attempts),
   });

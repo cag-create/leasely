@@ -49,7 +49,7 @@ export default function AgentGuide() {
           </p>
           <div className="rounded-xl p-3 border" style={{ borderColor: ACCENT, background: `${ACCENT}12` }}>
             <p className="text-xs font-semibold" style={{ color: ACCENT }}>
-              ★ Approved Creme Agents get UNLIMITED free marketplace listings — post every property you represent at no cost (no Pro subscription required).
+              ★ Everyone can publish unlimited marketplace listings for free. List properties you have permission to represent.
             </p>
           </div>
           <div className="grid sm:grid-cols-2 gap-2">

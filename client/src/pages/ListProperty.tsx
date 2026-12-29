@@ -22,11 +22,10 @@ import {
 } from "@/components/ui/select";
 import {
   MapPin, Upload, ChevronRight, ChevronLeft, CheckCircle2,
-  Building2, DollarSign, Image, User, Sparkles, Lock, ArrowRight, Loader2
+  Building2, DollarSign, Image, User, Lock, Loader2
 } from "lucide-react";
 import { PROPERTY_TYPES, BEDROOM_OPTIONS, US_STATES } from "@/lib/marketplace";
 import { prepareImageForUpload } from "@/lib/imageUpload";
-import { Link } from "wouter";
 import RentSuggestionWidget from "@/components/RentSuggestionWidget";
 import { PhotoCapture } from "@/native/PhotoCapture";
 import { isNativeApp } from "@/native/platform";
@@ -79,16 +78,6 @@ export default function ListProperty() {
   const [dragging, setDragging] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
 
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-
-  const { data: tierData } = trpc.marketplace.getUserTier.useQuery(undefined, {
-    enabled: isAuthenticated,
-  });
-
-  const { data: myListings = [] } = trpc.marketplace.getMyListings.useQuery(undefined, {
-    enabled: isAuthenticated,
-  });
-
   const wasPrivateRef = useRef(false);
 
   const createMutation = trpc.marketplace.createListing.useMutation({
@@ -101,13 +90,7 @@ export default function ListProperty() {
         navigate(`/listing/${id}`);
       }
     },
-    onError: (err) => {
-      if (err.message === "UPGRADE_REQUIRED") {
-        setShowUpgradeModal(true);
-      } else {
-        toast.error("Failed to create listing. Please try again.");
-      }
-    },
+    onError: () => toast.error("Failed to create listing. Please try again."),
   });
 
   const { getValues,register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
@@ -257,8 +240,6 @@ export default function ListProperty() {
     if (step > 1) setStep(s => s - 1);
   };
 
-  const isFreeTierWithListing = tierData?.tier === "free" && myListings.filter(l => l.status === "active").length >= 1;
-
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-gray-50">
@@ -267,7 +248,7 @@ export default function ListProperty() {
           <div className="bg-white rounded-3xl p-10 shadow-sm border">
             <Lock className="h-16 w-16 text-gray-300 mx-auto mb-4" />
             <h2 className="text-2xl font-black text-gray-900 mb-3">Sign In to List Your Property</h2>
-            <p className="text-gray-500 mb-6">Create a free account to list your first property on the Keycove marketplace.</p>
+            <p className="text-gray-500 mb-6">Create a free account to publish unlimited rentals and purchase offers.</p>
             <a href="/signup?next=/list-property">
               <Button size="lg" className="w-full font-bold" style={{ background: ACCENT, color: "#3A2410" }}>
                 Create free account
@@ -283,61 +264,16 @@ export default function ListProperty() {
     <div className="min-h-screen bg-gray-50">
       <Navbar />
 
-      {/* Upgrade Modal */}
-      {showUpgradeModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl">
-            <div className="text-center mb-6">
-              <div className="h-16 w-16 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ background: `linear-gradient(135deg, ${BRAND}, ${ACCENT})` }}>
-                <Sparkles className="h-8 w-8 text-white" />
-              </div>
-              <h2 className="text-2xl font-black text-gray-900 mb-2">{isNativeApp() ? "Listing limit reached" : "Upgrade to List More"}</h2>
-              <p className="text-gray-500">
-                {isNativeApp()
-                  ? "Free accounts include 1 listing. Unlimited listings are part of Keycove Pro, which your account doesn't include."
-                  : "Your free tier includes 1 listing. Upgrade to Pro for unlimited listings, AI application summaries, and your branded portal."}
-              </p>
-            </div>
-            {isNativeApp() ? (
-              <Button variant="outline" className="w-full" onClick={() => setShowUpgradeModal(false)}>OK</Button>
-            ) : (<>
-            <div className="bg-gray-50 rounded-2xl p-5 mb-6">
-              <h3 className="font-bold mb-3">Keycove Pro · By invitation</h3>
-              <ul className="space-y-2 text-sm text-gray-600">
-                {["Unlimited listings", "AI application summaries", "Branded portal", "Lease and maintenance tools"].map(f => (
-                  <li key={f} className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500" /> {f}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="flex gap-3">
-              <Button variant="outline" className="flex-1" onClick={() => setShowUpgradeModal(false)}>
-                Maybe Later
-              </Button>
-              <Link href="/pro">
-                <Button className="flex-1 font-bold" style={{ background: ACCENT, color: "#3A2410" }}>
-                  Explore Pro <ArrowRight className="h-4 w-4 ml-1" />
-                </Button>
-              </Link>
-            </div>
-            </>)}
-          </div>
-        </div>
-      )}
-
       <div className="container mx-auto px-4 max-w-3xl py-10">
         {/* Header */}
         <div className="text-center mb-10">
           <Badge className="mb-3" style={{ background: `${ACCENT}15`, color: ACCENT, border: "none" }}>
-            {tierData?.tier === "free" ? "Free Listing" : "Pro Listing"}
+            Unlimited free listings
           </Badge>
           <h1 className="text-3xl font-black text-gray-900">List a rental</h1>
           <a className="inline-block text-indigo-700 underline my-3" href="/buyers">Selling instead? List a wrap, homestead purchase or other financing option</a>
           <p className="text-gray-500 mt-2">
-            {tierData?.tier === "free"
-              ? "Your first listing is completely free — no credit card required."
-              : "Unlimited listings included in your Pro plan."}
+            List as many properties as you like for free. No credit card required.
           </p>
         </div>
 

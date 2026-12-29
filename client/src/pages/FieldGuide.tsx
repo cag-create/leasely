@@ -7,8 +7,8 @@ const free: Lesson[] = [
     "Create your free account",
     "/signup?next=/list-property",
     "Register with an email you can check. Open the verification email and follow its link.",
-    "Sign in and choose List a property. You can have one active public rental listing without a subscription or card.",
-    "To switch properties, deactivate the old listing in My listings first. Pro includes unlimited listings with no per-listing charge.",
+    "Sign in and open List free. Choose a rental, a purchase offer or a rental CSV import. You can publish unlimited listings without a subscription or card.",
+    "Only publish homes you own or have permission to market. Keep each listing current and remove it when it becomes unavailable.",
   ],
   [
     "Build a rental listing",
@@ -38,7 +38,21 @@ const free: Lesson[] = [
     "/my-listings",
     "Find your property using the search and status controls. Select Edit listing, change details and save.",
     "View the public page to verify your changes. Choose Deactivate listing and confirm when you want it removed from search.",
-    "If you reach your free limit, check your active listings before creating another.",
+    "Repeat for each rental you want to update. You can add another home without removing an existing one.",
+  ],
+  [
+    "Import rental listings for free",
+    "/import-listings",
+    "Choose an import source. Use the Keycove CSV template or enter rentals manually. Import up to 200 rentals per batch and repeat as needed.",
+    "Review addresses, rent and contact information. Fix errors in the source and upload it again. Confirm permission and choose Publish to make the valid rentals public.",
+    "Use the separate Pro portfolio import for private tenant, lease and HOA records. Never include private records in a public listing.",
+  ],
+  [
+    "List a home for sale or creative financing",
+    "/buyers",
+    "Choose New purchase listing. Enter the property, financing structure and proposed terms. Review the amounts and save.",
+    "Share a link directly or choose Public marketplace to appear in search. Choose Paused to disable the listing and its link.",
+    "Open the listing to review submissions and contact interested buyers. Pro adds automated invitations, AI summaries and contract workflows.",
   ],
   [
     "Browse, map and save homes",
@@ -76,8 +90,8 @@ const free: Lesson[] = [
   [
     "Choose the right access",
     "/pro",
-    "Free accounts support browsing, applications and one active public rental listing. Your free listing stays available without buying Pro.",
-    "Pro adds unlimited inventory, management, creative financing tools, private application conversations and branded websites. Public subscription checkout is paused. Existing members can sign in and others may request access.",
+    "Free accounts support browsing, applications, unlimited rental and purchase listings and rental CSV imports.",
+    "Pro adds portfolio migration, management, AI application summaries, lease workflows and branded websites. Public subscription checkout is paused. Existing members can sign in and others may request access.",
   ],
 ];
 const pro: Lesson[] = [
@@ -86,7 +100,7 @@ const pro: Lesson[] = [
     "/pro",
     "Sign in with your manager account. Use the quick links for tenants, leases, work orders and HOA sites.",
     "Use List property for each rental. Follow the free guide for photos, map checks and publishing. Pro has no extra fee per listing.",
-    "When Pro ends, your branded site and URL go offline. Your newest active rental stays public on the free plan. To switch homes, deactivate it in My listings and activate another. Private records are preserved.",
+    "When Pro ends, your branded site and URL go offline. All active rentals and public purchase offers stay public. Private, link-only and paused listings keep their visibility.",
     "Use the Dashboard for portfolio navigation. If your account shows Free, check the email you signed in with before requesting access.",
   ],
   [
@@ -282,7 +296,7 @@ export default function FieldGuide() {
           <p className="text-slate-200">
             {paid
               ? "From your first import to signed agreements, maintenance and HOA websites."
-              : "Publish one active rental listing at no cost. Learn how to browse, apply and message owners."}
+              : "Publish unlimited rentals and purchase offers for free. Learn how to browse, apply and message owners."}
           </p>
           <a
             className="mt-5 inline-flex gap-2 items-center rounded-xl bg-teal-200 text-slate-950 font-semibold px-4 py-3"

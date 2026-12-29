@@ -1800,3 +1800,10 @@ export const associationSites=mysqlTable("association_sites",{
  instructions:text("instructions").notNull(),paymentUrl:varchar("paymentUrl",{length:255}).notNull(),color:varchar("color",{length:7}).notNull(),
  published:tinyint("published").notNull().default(0)
 });
+
+// Only signed Keycove team reports are accepted. No tenant or applicant fields.
+export const teamReports = mysqlTable("keycove_team_reports", {
+  id: int("id").primaryKey().autoincrement(),
+  report: text("report").notNull(),
+  recorded: timestamp("recorded").defaultNow().notNull(),
+});

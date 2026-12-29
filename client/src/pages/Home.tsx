@@ -97,7 +97,7 @@ const proFeatures = [
 ];
 
 const howItWorks = [
-  { step: "01", title: "Sign Up Free", desc: "Create your account in seconds. No credit card required. Your first listing is always free.", icon: HomeIcon },
+  { step: "01", title: "Sign Up Free", desc: "Create your account in seconds. No credit card required. List unlimited rentals and purchase offers for free.", icon: HomeIcon },
   { step: "02", title: "List Your Property", desc: "Add your property with photos, pricing, and amenities. It goes live on the marketplace instantly.", icon: Globe },
   { step: "03", title: "Upgrade to Pro", desc: "Pay $25/month — your own branded website is included. No setup fee, no calls.", icon: Sparkles },
   { step: "04", title: "Manage Everything", desc: "Applications, rent payments, work orders, accounting — all in one place from day one.", icon: BarChart3 },
@@ -216,7 +216,7 @@ export default function Home() {
                   "Background checks via ApplyConnect — coming soon",
                   "QR codes for sign riders",
                   "Your own website (included)",
-                  "First listing free, $25/mo",
+                  "Free listings, optional Pro",
                 ].map(item => (
                   <span key={item} className="flex items-center gap-1.5">
                     <CheckCircle2 className="h-3.5 w-3.5 text-[#4F46E5] shrink-0" />
@@ -324,7 +324,7 @@ export default function Home() {
               <div className="text-sm font-semibold text-white/80">States Supported</div>
               <div className="text-xs text-white/40 mt-0.5">Built-in leases for {approvedStatesShort()} · bring your own lease anywhere</div>
             </div>
-            <AnimatedStat value={0} prefix="$" label="First Listing" sublabel="Always free" />
+            <AnimatedStat value={0} prefix="$" label="Marketplace listings" sublabel="Always free" />
           </div>
           <p className="text-center text-xs text-white/35 mt-8 max-w-2xl mx-auto">
             Keycove launched in 2026 — these are product specs, not user counts. We don't fake adoption numbers.
@@ -703,11 +703,11 @@ export default function Home() {
                   <span className="text-5xl font-black text-gray-900">$0</span>
                   <span className="text-gray-400 text-sm">/ forever</span>
                 </div>
-                <p className="text-gray-500 text-sm mt-2">List your first property. No credit card.</p>
+                <p className="text-gray-500 text-sm mt-2">List unlimited properties. No credit card.</p>
               </div>
               <div className="space-y-2.5 mb-8">
                 {[
-                  "1 property listing on marketplace",
+                  "Unlimited rentals and purchase offers",
                   "Map pin placement (US-wide)",
                   "Views & saves analytics",
                   "Contact form inquiries",
@@ -748,12 +748,12 @@ export default function Home() {
                   <span className="text-white/50 text-sm">/ month</span>
                 </div>
                 <p className="text-white/60 text-sm font-semibold mt-1">your own website included</p>
-                <p className="text-white/40 text-xs mt-1">Unlimited listings · No per-unit fees · Cancel anytime</p>
+                <p className="text-white/40 text-xs mt-1">Portfolio migration · No per-unit fees · Cancel anytime</p>
               </div>
               <div className="space-y-2.5 mb-8">
                 {[
                   "Everything in Free",
-                  "Unlimited property listings",
+                  "Portfolio migration",
                   "Branded portal (keycove.net/portal/yourname)",
                   "AI fraud applicant detection",
                   "Digital rental applications",
@@ -794,7 +794,7 @@ export default function Home() {
                 </div>
               </div>
               {[
-                { cat: "Marketplace", label: "Property listings", free: "1 listing", pro: "Unlimited" },
+                { cat: "Marketplace", label: "Property listings", free: "Unlimited", pro: "Unlimited" },
                 { cat: "Marketplace", label: "Map pin placement", free: true, pro: true },
                 { cat: "Marketplace", label: "Views & saves stats", free: true, pro: true },
                 { cat: "Marketplace", label: "Contact form inquiries", free: true, pro: true },

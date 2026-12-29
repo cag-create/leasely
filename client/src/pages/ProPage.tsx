@@ -632,7 +632,7 @@ export default function ProPage() {
         <div className="container">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
             {[
-              { value: "$0", label: "First Listing Free", sub: "No credit card needed", icon: Building2, color: "#4F46E5" },
+              { value: "$0", label: "Unlimited Free Listings", sub: "No credit card needed", icon: Building2, color: "#4F46E5" },
               { value: "0%", label: "ACH Fees for Pro", sub: "Tenants pay at no cost", icon: DollarSign, color: "#4F46E5" },
               { value: "∞", label: "Listings Allowed", sub: "Unlimited on Pro plan", icon: Globe, color: "#6366F1" },
               { value: "$25", label: "Per Month", sub: "Cancel anytime", icon: Star, color: "#10B981" },

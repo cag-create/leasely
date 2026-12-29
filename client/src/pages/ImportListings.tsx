@@ -271,12 +271,8 @@ export default function ImportListings() {
       const result = await importMutation.mutateAsync({ listings: valid, authorized: true });
       setImportResult(result);
       setStep(3);
-    } catch (err: any) {
-      if (err?.message === "UPGRADE_REQUIRED") {
-        toast.error("You've reached your free plan limit. Upgrade to Pro to import unlimited listings.");
-      } else {
-        toast.error("Import failed. Please try again.");
-      }
+    } catch {
+      toast.error("Import failed. Please try again.");
     } finally {
       setImporting(false);
     }
@@ -285,7 +281,7 @@ export default function ImportListings() {
   if (loading) return <p className="p-8">Loading…</p>;
   if (!user) return <><Navbar /><main className="max-w-lg mx-auto p-6 mt-14 space-y-5">
     <h1 className="font-bold text-3xl">Bring your rental listings to Keycove</h1>
-    <p>Publish one rental free or use Pro for multiple listings. Use your own records or an authorized CSV export. Review each home before publishing.</p>
+    <p>Publish unlimited rentals free, up to 200 at a time. Use your own records or an authorized CSV export. Review each home before publishing.</p>
     <a className="inline-block bg-teal-800 text-white rounded-xl px-5 py-3" href="/login?next=/import-listings">Sign in to get started</a>
   </main></>;
   const validCount = parsedListings.filter((_, i) => !rowErrors[i]).length;
@@ -308,7 +304,7 @@ export default function ImportListings() {
             </div>
             <div>
               <h1 className="text-2xl font-black text-gray-900">Import Properties</h1>
-              <p className="text-gray-500 text-sm">Publish one rental free or up to 200 per batch with Pro. Keep availability up to date on each site.</p>
+              <p className="text-gray-500 text-sm">Publish unlimited rentals free, up to 200 per batch. Keep availability up to date on each site.</p>
             </div>
           </div>
 
@@ -543,6 +539,7 @@ export default function ImportListings() {
               </div>
             )}
 
+            {validCount > 200 && <p role="alert" className="text-red-700 text-sm">This batch has more than 200 valid rentals. Split it into smaller files and upload each separately for free.</p>}
             <label className="flex gap-3 items-start p-4 bg-white border rounded-xl text-sm">
               <input type="checkbox" className="mt-1" checked={authorized} onChange={e=>setAuthorized(e.target.checked)} />
               I have permission to publish these rentals and their content. Valid listings and contact details will be public on Keycove.

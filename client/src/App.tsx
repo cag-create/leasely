@@ -161,7 +161,7 @@ function Router() {
         <Route path="/review-purchase" component={PurchaseTerms}/>
         <Route path="/buyer-document" component={ReceiveFile}/>
         <Route path="/buy/:code" component={BuyerApplication} />
-        <Route path="/buyers">{()=><ProGate featureName="Buyer applications"><BuyerDesk/></ProGate>}</Route>
+        <Route path="/buyers" component={BuyerDesk} />
         <Route path="/apply/:listingId" component={PublicApplication} />
         <Route path="/welcome" component={Welcome} />
         <Route path="/pro-setup" component={ProSetup} />

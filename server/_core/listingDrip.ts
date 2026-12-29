@@ -63,11 +63,11 @@ function upgradeNudgeHtml(name: string, title: string): string {
     <div style="background:white;border:1px solid #e5e7eb;border-radius:10px;padding:18px;margin:0 0 20px">
       <p style="margin:0 0 12px;font-weight:700;color:#111827">Pro landlords on Keycove also get:</p>
       <ul style="margin:0;padding-left:20px;color:#374151;font-size:14px;line-height:1.8">
-        <li><strong>AI tenant screening</strong> — credit, background, income in 60 seconds</li>
-        <li><strong>State-specific e-sign leases</strong> — legally binding, sent & signed in the app</li>
+        <li><strong>AI application summaries</strong> to help you review self-reported details</li>
+        <li><strong>Lease management</strong> with electronic signatures</li>
         <li><strong>Automated rent collection</strong> — ACH via Stripe, receipts sent automatically</li>
         <li><strong>Maintenance dispatch</strong> — tenants submit, you approve, vendors are notified</li>
-        <li><strong>Unlimited listings</strong> — free tier is capped at 1</li>
+        <li><strong>Portfolio migration</strong> for properties, tenants and leases</li>
       </ul>
     </div>
 

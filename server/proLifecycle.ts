@@ -1,14 +1,12 @@
-import { and, eq, ne, desc } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   users,
   userSubscriptions as plans,
-  marketplaceListings as listings,
-  buyerOffers,
   associationSites,
 } from "../drizzle/schema";
 import { getDb } from "./db";
 
-// Only a terminal event for the current manager subscription may retire its inventory.
+// Only a terminal event for the current manager subscription may disable its branded sites.
 // A scheduled cancellation retains access through the paid period.
 export async function endProMembership(subscriptionId: string) {
   if (!subscriptionId) return false;
@@ -37,31 +35,7 @@ export async function endProMembership(subscriptionId: string) {
         )
       );
     if (result.affectedRows !== 1) return false;
-    // Retain the most recently created active rental. Never publish a private
-    // home or reactivate a paused one to fill the free allowance.
-    const active = and(
-      eq(listings.userId, owner),
-      eq(listings.status, "active")
-    );
-    const [keep] = await tx
-      .select({ id: listings.id })
-      .from(listings)
-      .where(active)
-      .orderBy(desc(listings.createdAt), desc(listings.id))
-      .limit(1)
-      .for("update");
-    if (keep) {
-      await tx
-        .update(listings)
-        .set({ status: "inactive" })
-        .where(and(active, ne(listings.id, keep.id)));
-    }
-    await tx
-      .update(buyerOffers)
-      .set({ visibility: "paused" })
-      .where(
-        and(eq(buyerOffers.owner, owner), eq(buyerOffers.visibility, "public"))
-      );
+    // Rental and purchase listing visibility is independent of Pro.
     await tx
       .update(associationSites)
       .set({ published: 0 })

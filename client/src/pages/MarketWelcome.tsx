@@ -31,9 +31,8 @@ export function PortfolioIntro({ pro }: { pro: boolean }) {
           Bring your portfolio with you.
         </h2>
         <p className="mt-4 text-slate-200 leading-7">
-          Start with a few homes or move an entire rent roll. Pro includes
-          unlimited listings and a branded Keycove website with no per-listing
-          charge.
+          Move an entire rent roll with Keycove Pro. Import tenants and leases,
+          review AI application summaries and manage repairs from your dashboard.
         </p>
         <a
           className="mt-6 inline-flex gap-2 items-center bg-teal-200 text-slate-950 px-5 py-3 rounded-xl font-semibold"
@@ -141,10 +140,10 @@ export default function MarketWelcome({ pro }: { pro: boolean }) {
                 {buy ? "Browse all homes for sale" : "Browse all rentals"} <ArrowRight size={16} />
               </a>
               <a
-                href="/list-property"
+                href={buy ? "/buyers" : "/list-property"}
                 className="inline-flex gap-1 items-center"
               >
-                List for free <ArrowRight size={16} />
+                {buy ? "List a home for sale free" : "List a rental free"} <ArrowRight size={16} />
               </a>
               <a
                 href={pro ? "/move-to-keycove" : "#portfolio"}
@@ -172,7 +171,7 @@ export default function MarketWelcome({ pro }: { pro: boolean }) {
           {[
             ["/tenant/login", "Tenant portal", "Rent and repairs"],
             ["/my-applications", "My applications", "Status and messages"],
-            ["/how-to-use", "Free listing guide", "Publish one rental"],
+            ["/how-to-use", "Free listing guide", "Publish unlimited rentals"],
             ["/pro", "Pro Portal", "Manage your portfolio"],
           ].map(([url, title, detail]) => (
             <a
@@ -193,9 +192,9 @@ export default function MarketWelcome({ pro }: { pro: boolean }) {
         <section className="mb-8 border-t border-slate-200 pt-7 flex flex-wrap justify-between items-center gap-5">
           <div className="max-w-2xl">
             <h2 className="text-2xl font-bold">Already marketing a home elsewhere?</h2>
-            <p className="mt-2 text-slate-700">Publish one rental free or bring multiple rentals with Pro. Use your own listing details or an authorized CSV export.</p>
+            <p className="mt-2 text-slate-700">Publish unlimited rentals and purchase offers free. Import up to 200 rentals at a time from an authorized CSV export.</p>
           </div>
-          <a className="inline-flex items-center gap-2 font-semibold text-teal-800 underline underline-offset-4" href="/import-listings">Bring your listings <ArrowRight size={16} /></a>
+          <a className="inline-flex items-center gap-2 font-semibold text-teal-800 underline underline-offset-4" href="/import-listings">Import rentals free <ArrowRight size={16} /></a>
         </section>
         <PortfolioIntro pro={pro} />
         <section className="py-12 grid md:grid-cols-2 gap-8">

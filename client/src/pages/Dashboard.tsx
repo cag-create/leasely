@@ -419,7 +419,7 @@ export default function Dashboard() {
               <div>
                 <h3 className="text-white font-black text-lg">Unlock the Full Keycove Platform</h3>
                 <p className="text-white/70 text-sm mt-1">
-                  Upgrade to Pro for unlimited listings, AI fraud applicant detection, background checks, and your branded portal.
+                  Pro adds portfolio migration, AI application summaries, lease workflows and your branded site.
                 </p>
               </div>
             </div>
@@ -464,11 +464,7 @@ export default function Dashboard() {
           <div className="lg:col-span-2">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-black text-gray-900">My Listings</h2>
-              {!isPaid && myListings.length >= 1 && (
-                <Badge variant="secondary" className="text-xs">
-                  Free tier: 1 listing max
-                </Badge>
-              )}
+              {!isPaid && <Badge variant="secondary" className="text-xs">Unlimited free listings</Badge>}
             </div>
 
             {listingsLoading ? (
@@ -490,7 +486,7 @@ export default function Dashboard() {
               <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-10 text-center">
                 <Building2 className="h-12 w-12 text-gray-300 mx-auto mb-3" />
                 <h3 className="font-bold text-gray-700 mb-2">No listings yet</h3>
-                <p className="text-gray-400 text-sm mb-5">Create your first listing — it's free!</p>
+                <p className="text-gray-400 text-sm mb-5">Publish as many rental listings as you need for free.</p>
                 <Link href="/list-property">
                   <Button style={{ background: ACCENT, color: "#3A2410" }} className="font-bold gap-2">
                     <PlusCircle className="h-4 w-4" /> Create Listing
@@ -619,23 +615,6 @@ export default function Dashboard() {
                   </div>
                 ))}
 
-                {/* Add more CTA for free tier */}
-                {!isPaid && canSellProHere() && myListings.length >= 1 && (
-                  <div className="bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200 p-6 text-center">
-                    <Lock className="h-8 w-8 text-gray-300 mx-auto mb-2" />
-                    <p className="text-gray-500 text-sm font-medium mb-3">
-                      Upgrade to Pro to add unlimited listings
-                    </p>
-                    <Button
-                      size="sm"
-                      onClick={() => window.location.assign("/pricing")}
-                      style={{ background: ACCENT, color: "#3A2410" }}
-                      className="font-bold"
-                    >
-                      Upgrade — $25/mo
-                    </Button>
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -694,7 +673,7 @@ export default function Dashboard() {
                     <Badge style={{ background: `${ACCENT}20`, color: ACCENT, border: "none" }}>Active</Badge>
                   </div>
                   <ul className="space-y-2 text-sm text-gray-600">
-                    {["Unlimited listings", "AI fraud applicant detection", "Branded portal", "Background checks", "Advanced analytics"].map(f => (
+                    {["Portfolio migration", "AI application summaries", "Branded portal", "Lease workflows", "Work orders"].map(f => (
                       <li key={f} className="flex items-center gap-2">
                         <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />{f}
                       </li>
@@ -710,17 +689,17 @@ export default function Dashboard() {
                 </div>
               ) : (
                 <div>
-                  <div className="text-sm text-gray-500 mb-4">You're on the <strong>Free Plan</strong> — 1 listing included.</div>
+                  <div className="text-sm text-gray-500 mb-4">You're on the <strong>Free Plan</strong> with unlimited listings.</div>
                   <ul className="space-y-2 text-sm mb-4">
                     {[
-                      { label: "1 listing on marketplace", ok: true },
+                      { label: "Unlimited rentals and purchase offers", ok: true },
                       { label: "Map pin placement", ok: true },
                       { label: "Views & saves stats", ok: true },
-                      { label: "Unlimited listings", ok: false },
+                      { label: "Rental CSV import", ok: true },
                       { label: "Rental applications", ok: false },
-                      { label: "AI fraud applicant detection", ok: false },
+                      { label: "AI application summaries", ok: false },
                       { label: "Branded portal", ok: false },
-                      { label: "Background checks", ok: false },
+                      { label: "Private portfolio migration", ok: false },
                     ].map(({ label, ok }) => (
                       <li key={label} className={`flex items-center gap-2 ${ok ? "text-gray-700" : "text-gray-300"}`}>
                         <CheckCircle2 className={`h-4 w-4 shrink-0 ${ok ? "text-emerald-500" : "text-gray-200"}`} />
@@ -728,6 +707,7 @@ export default function Dashboard() {
                       </li>
                     ))}
                   </ul>
+                  {!canSellProHere() && <Link href="/pro" className="text-sm font-semibold text-indigo-700 underline">Explore Pro · By invitation</Link>}
                   {canSellProHere() && (<>
                   <Button className="w-full font-bold" style={{ background: ACCENT, color: "#3A2410" }} onClick={() => window.location.assign("/pricing")} >
                     {"Upgrade to Pro"}

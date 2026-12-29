@@ -1,3 +1,4 @@
+import CommandCenter from "@/components/CommandCenter";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import {
   Pencil, Trash2, ExternalLink, Plus, Copy, Share2, Link2 as LinkIcon,
 } from "lucide-react";
 
-type AdminTab = "overview" | "metrics" | "users" | "listings" | "subs" | "agents" | "contractors" | "affiliates" | "waitlist" | "sop" | "growth" | "intelligence";
+type AdminTab = "command" | "overview" | "metrics" | "users" | "listings" | "subs" | "agents" | "contractors" | "affiliates" | "waitlist" | "sop" | "growth" | "intelligence";
 
 /**
  * Manual safety-net to flip a user to Pro by email — for assisted/phone sales
@@ -103,7 +104,7 @@ function InviteLinkCard({ title, description, path, icon: Icon }: { title: strin
 export default function AdminPage() {
   const { user, loading: authLoading } = useAuth();
   const [, navigate] = useLocation();
-  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+  const [activeTab, setActiveTab] = useState<AdminTab>(()=>new URLSearchParams(window.location.search).get("tab")==="command"?"command":"overview");
 
   const isAdmin = !!user && (user as any).role === "admin";
 
@@ -123,6 +124,7 @@ export default function AdminPage() {
 
   const TABS: { key: AdminTab; label: string; icon: any }[] = [
     { key: "overview", label: "Overview", icon: BarChart3 },
+    { key: "command", label: "Command center", icon: Sparkles },
     { key: "metrics", label: "Business Metrics", icon: TrendingUp },
     { key: "users", label: "Users", icon: Users },
     { key: "listings", label: "Listings", icon: Building2 },
@@ -173,6 +175,7 @@ export default function AdminPage() {
           ))}
         </div>
 
+        {activeTab === "command" && <CommandCenter />}
         {activeTab === "overview" && <OverviewTab onNavigate={setActiveTab} />}
         {activeTab === "metrics" && <MetricsTab />}
         {activeTab === "affiliates" && <AffiliatesTab />}

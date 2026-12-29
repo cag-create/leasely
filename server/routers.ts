@@ -1,3 +1,4 @@
+import { commandCenter } from "./commandCenter";
 import { REFERRAL_REWARD } from "../shared/referralReward";
 import {sites} from "./hoa/sites";
 import {managerSlug} from "../shared/sites";
@@ -140,7 +141,7 @@ import {
   upsertUser, getUserByOpenId,
   getMarketplaceListings, getFeaturedListings, getMapListings,
   getListingById, getListingsByUserId, createListing, updateListing, deleteListing,
-  incrementViewCount, countUserListings,
+  incrementViewCount,
   saveListing, unsaveListing, getSavedListings, isListingSaved,
   createInquiry, getListingAnalytics,
   getUserSubscription, upsertUserSubscription, setStripeConnectAccount,
@@ -716,6 +717,7 @@ const NO_LEASE_DOCUMENT_MESSAGE =
   "Attach the lease document first: create it from a state template or upload your own lease, then send it.";
 
 export const appRouter = router({
+  commandCenter,
   applicantInbox,buyers,dealFiles,purchaseTerms,
   operations,
   system: systemRouter,
@@ -932,7 +934,7 @@ export const appRouter = router({
       return getUserSubscription(ctx.user.id);
     }),
 
-    /** Create a new listing (enforces tier limits) */
+    /** Create a self-service listing */
     createListing: protectedProcedure
       .input(z.object({
         title: z.string().min(5),
@@ -969,26 +971,6 @@ export const appRouter = router({
         listPublicly: z.boolean().default(true),
       }))
       .mutation(async ({ input, ctx }) => {
-        // Check tier limits — the free-tier "1 listing" cap only applies to
-        // PUBLIC marketplace listings. Private management-only properties do
-        // not consume a public slot.
-        const sub = await getUserSubscription(ctx.user.id);
-        const tier = sub?.tier ?? "free";
-        const existingCount = await countUserListings(ctx.user.id);
-
-        // Approved Creme Agents get UNLIMITED free public listings — they fill
-        // the marketplace with inventory (Zillow-style growth), so we don't cap
-        // them behind Pro. Everyone else on the free tier: 1 public listing.
-        const agentProfile = await getCremeAgentByUserId(ctx.user.id);
-        const isApprovedAgent = agentProfile?.status === "approved";
-
-        if (input.listPublicly && tier === "free" && existingCount >= 1 && !isApprovedAgent) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "UPGRADE_REQUIRED",
-          });
-        }
-
         const id = await createListing({
           userId: ctx.user.id,
           title: input.title,
@@ -1163,14 +1145,6 @@ export const appRouter = router({
         })).min(1).max(200),
       }))
       .mutation(async ({ input, ctx }) => {
-        const sub = await getUserSubscription(ctx.user.id);
-        const tier = sub?.tier ?? "free";
-        const existingCount = await countUserListings(ctx.user.id);
-
-        if (tier === "free" && existingCount + input.listings.length > 1) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "UPGRADE_REQUIRED" });
-        }
-
         let imported = 0;
         const errors: string[] = [];
 
@@ -4734,7 +4708,7 @@ export const appRouter = router({
   cremeAgent: router({
     /** Register as a Creme Agent (creates pending record) */
     register: protectedProcedure.input(z.object({
-      // Required — approval unlocks unlimited free listings + leads, so a real
+      // Required — approval unlocks agent leads, so a real
       // estate license number is mandatory to register (admin verifies it).
       licenseNumber: z.string().trim().min(3, "A valid real estate license number is required"),
       bio: z.string().optional(),

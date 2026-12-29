@@ -18,13 +18,13 @@ const BRAND = "#1F1A12";
 const ACCENT = "#4F46E5";
 
 const FREE_FEATURES = [
-  { label: "1 property listing on marketplace", included: true },
+  { label: "Unlimited rentals and purchase offers", included: true },
   { label: "Map pin placement (US-wide)", included: true },
   { label: "Views & saves analytics", included: true },
   { label: "Contact form inquiries", included: true },
-  { label: "Unlimited listings", included: false },
+  { label: "Rental CSV imports", included: true },
   { label: "Branded portal (keycove.net/portal/yourname)", included: false },
-  { label: "AI fraud applicant detection", included: false },
+  { label: "AI application summaries", included: false },
   { label: "Digital rental applications", included: false },
   { label: "Background checks via ApplyConnect — coming soon", included: false },
   { label: "Tenant payment portal", included: false },
@@ -38,9 +38,9 @@ const FREE_FEATURES = [
 
 const PRO_FEATURES = [
   { label: "Everything in Free", included: true },
-  { label: "Unlimited property listings", included: true },
+  { label: "Portfolio migration", included: true },
   { label: "Branded portal (keycove.net/portal/yourname)", included: true },
-  { label: "AI fraud applicant detection", included: true },
+  { label: "AI application summaries", included: true },
   { label: "Digital rental applications", included: true },
   { label: "Background checks via ApplyConnect — coming soon", included: true },
   { label: "HOA dues tracking — reminders, statement AI, Accounting", included: true },
@@ -61,7 +61,7 @@ const PRO_FEATURES = [
 
 
 const COMPARISON_ROWS = [
-  { category: "Marketplace", label: "Property listings", free: "1 listing", pro: "Unlimited" },
+  { category: "Marketplace", label: "Property listings", free: "Unlimited", pro: "Unlimited" },
   { category: "Marketplace", label: "Map pin placement", free: true, pro: true },
   { category: "Marketplace", label: "Views & saves stats", free: true, pro: true },
   { category: "Marketplace", label: "Contact form inquiries", free: true, pro: true },
@@ -69,7 +69,7 @@ const COMPARISON_ROWS = [
   { category: "Portal", label: "Custom logo, colors & subdomain", free: false, pro: true },
   { category: "Portal", label: "Public portal page (Google-indexable)", free: false, pro: true },
   { category: "Portal", label: "QR code per listing", free: false, pro: true },
-  { category: "Screening", label: "AI fraud applicant detection", free: false, pro: true },
+  { category: "Screening", label: "AI application summaries", free: false, pro: true },
   { category: "Screening", label: "Digital rental applications", free: false, pro: true },
   { category: "Screening", label: "Background checks via ApplyConnect — coming soon", free: false, pro: true },
   { category: "Payments", label: "Tenant payment portal", free: false, pro: true },
@@ -89,15 +89,15 @@ const COMPARISON_ROWS = [
 const FAQ_ITEMS = [
   {
     q: "Is the free listing really free — no credit card?",
-    a: "Yes. Your first property listing on the Keycove marketplace is completely free. No credit card required, no time limit. You get map placement, views & saves stats, and contact form inquiries."
+    a: "Yes. All self-service rentals and purchase offers are free. No credit card required, no time limit. You get map placement, views & saves stats, and contact form inquiries."
   },
   {
     q: "What does 'waived ACH fees' mean for my tenants?",
     a: "Normally, ACH bank transfers carry a processing fee (typically 0.8%, capped at $5). With a Pro subscription, Keycove covers that fee on your behalf — so your tenants pay rent through the portal at absolutely no charge. You receive the full rent amount."
   },
   {
-    q: "What is AI fraud applicant detection?",
-    a: "Our AI fraud applicant detection engine analyzes rental applications for red flags: fake employer names, inflated income figures, inconsistent employment history, and mismatched references or contact details. It flags high-risk applicants before you spend time on a background check."
+    q: "What is AI application summaries?",
+    a: "Our AI application summaries engine analyzes rental applications for red flags: fake employer names, inflated income figures, inconsistent employment history, and mismatched references or contact details. It flags high-risk applicants before you spend time on a background check."
   },
   {
     q: "How does the branded portal work?",
@@ -105,7 +105,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Can I cancel my Pro subscription anytime?",
-    a: "Yes — cancel anytime from your dashboard. Your Pro features remain active until the end of your current billing period. After cancellation, your account reverts to the free tier (1 listing, marketplace-only access)."
+    a: "Yes — cancel anytime from your dashboard. Your Pro features remain active until the end of your current billing period. Then your branded site and URL go offline. Your active listings stay public and private records stay private."
   },
   {
     q: "How do tenant payments work?",
@@ -200,7 +200,7 @@ export default function Pricing() {
           Start Free. Grow with Pro.
         </h1>
         <p className="text-white/70 text-lg max-w-xl mx-auto mb-8">
-          List your first property at no cost. Upgrade to Pro when you're ready for the full platform — branded portal, AI fraud applicant detection, tenant payments, and more.
+          List unlimited rentals and purchase offers at no cost. Pro adds a branded portal, AI application summaries and tenant payments.
         </p>
         <div className="flex items-center justify-center gap-6 text-sm text-white/60">
           <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-green-400" /> No credit card for free tier</span>

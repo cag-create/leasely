@@ -41,6 +41,7 @@ import { canSellProHere } from "@/native/platform";
 const coreMenuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard", group: "main" },
   { icon: Home, label: "My Listings", path: "/my-listings", group: "main" },
+  { icon: Building2, label: "Purchase listings", path: "/buyers", group: "main" },
   { icon: Heart, label: "Saved", path: "/saved", group: "main" },
 ];
 

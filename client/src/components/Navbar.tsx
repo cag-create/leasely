@@ -204,10 +204,22 @@ export default function Navbar() {
               {isLandlord && (
                 <>
                   <NavLink href={managerHome}><span className="flex items-center gap-1.5"><LayoutDashboard className="h-3.5 w-3.5" />{managerLabel}</span></NavLink>
-                  <NavLink href="/list-property"><span className="flex items-center gap-1.5"><PlusCircle className="h-3.5 w-3.5" />List Property</span></NavLink>
                 </>
               )}
 
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50">
+                    <PlusCircle className="h-4 w-4" /> List free <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-52">
+                  <DropdownMenuItem asChild><Link href="/list-property">List a rental</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/buyers">List a purchase offer</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/import-listings">Import rentals by CSV</Link></DropdownMenuItem>
+                  {isAuthenticated && <DropdownMenuItem asChild><Link href="/my-listings">Manage rentals</Link></DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <NavLink href="/pro" className="text-[#4F46E5] hover:text-[#4338CA]">
                 <span className="flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5" />Pro Portal</span>
               </NavLink>
@@ -393,12 +405,15 @@ export default function Navbar() {
           <nav className="container py-6 flex flex-col gap-1">
             {[
               { href: "/marketplace", label: "Browse Rentals", icon: <Search className="h-4 w-4" /> },
+              { href: "/list-property", label: "List a rental free", icon: <PlusCircle className="h-4 w-4" /> },
+              { href: "/buyers", label: "List a purchase offer free", icon: <Building2 className="h-4 w-4" /> },
+              { href: "/import-listings", label: "Import rentals by CSV", icon: <PlusCircle className="h-4 w-4" /> },
               { href: "/marketplace/map", label: "Map View", icon: <Map className="h-4 w-4" /> },
               { href: "/my-applications", label: "My applications", icon: <LayoutDashboard className="h-4 w-4" /> },
+              ...(isAuthenticated && !isLandlord ? [{ href: "/my-listings", label: "Manage rentals", icon: <Building2 className="h-4 w-4" /> }] : []),
               ...(isRenter ? [{ href: "/saved", label: "Saved Listings", icon: <Heart className="h-4 w-4" /> }] : []),
               ...(isLandlord ? [
                 { href: managerHome, label: managerLabel, icon: <LayoutDashboard className="h-4 w-4" /> },
-                { href: "/list-property", label: "List Property", icon: <PlusCircle className="h-4 w-4" /> },
                 ...(isPro ? [
                   { href: "/complexes", label: "Apartment Complexes", icon: <Building2 className="h-4 w-4" /> },
                   { href: "/applications", label: "Applications", icon: <Settings className="h-4 w-4" /> },

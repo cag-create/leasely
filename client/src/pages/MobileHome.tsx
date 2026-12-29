@@ -39,7 +39,8 @@ export default function MobileHome() {
   }
 
   const choices = [
-    { href: "/list-property", icon: Building2, title: "List for free", desc: "Publish one public rental listing" },
+    { href: "/list-property", icon: Building2, title: "List rentals free", desc: "Publish unlimited rentals" },
+    { href: "/buyers", icon: Building2, title: "List homes for sale free", desc: "Publish unlimited purchase and financing offers" },
     { href: "/marketplace/buy", icon: Search, title: "Buy a home", desc: "Explore homes and creative financing" },
     { href: "/my-applications", icon: KeyRound, title: "My applications", desc: "Review applications and send messages" },
     { href: "/tenant/login", icon: KeyRound, title: "Pay rent", desc: "Use your invited email to view payments and request repairs." },

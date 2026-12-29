@@ -189,11 +189,11 @@ export default function ProHub() {
               {"Keycove Pro Portal"}
             </p>
             <h1 className="mt-4 text-4xl sm:text-5xl font-bold leading-tight tracking-tight">
-              {"One portfolio. Unlimited listings."}
+              {"Manage your whole portfolio."}
             </h1>
             <p className="mt-4 text-slate-200 leading-7">
               {
-                "Manage applications, leases, maintenance and association websites. Add properties without a per-listing charge."
+                "List unlimited rentals and purchase offers for free. Pro adds portfolio migration, AI application summaries, lease workflows and maintenance tools."
               }
             </p>
             <div className="flex flex-wrap gap-3 mt-6">
@@ -201,7 +201,7 @@ export default function ProHub() {
                 className="bg-teal-200 text-slate-950 font-semibold rounded-xl px-5 py-3"
                 href={pro ? "/dashboard" : "/list-property"}
               >
-                {pro ? "Open dashboard" : "List one for free"}
+                {pro ? "Open dashboard" : "List for free"}
               </a>
               <a
                 className="border border-white/40 rounded-xl px-5 py-3 font-medium"
@@ -255,7 +255,7 @@ export default function ProHub() {
               <House className="text-teal-700" />
               <h2 className="text-2xl font-bold">List it yourself</h2>
               <p>
-                One active public rental listing is free. Add photos, describe
+                Publish unlimited rentals and purchase offers free. Add photos, describe
                 your home by voice and share the listing. No subscription
                 required.
               </p>
@@ -263,15 +263,21 @@ export default function ProHub() {
                 className="inline-block underline font-semibold text-indigo-700"
                 href="/list-property"
               >
-                Create a listing
+                List a rental
+              </a>
+              <a className="block underline font-semibold text-indigo-700" href="/buyers">
+                List a purchase option
+              </a>
+              <a className="block underline font-semibold text-indigo-700" href="/import-listings">
+                Import rental listings free
               </a>
             </div>
             <div className="bg-white rounded-3xl border p-6 space-y-3">
               <Building2 className="text-indigo-700" />
               <h2 className="text-2xl font-bold">Keycove Pro</h2>
               <p>
-                Unlimited listings, branded websites, applicant messaging, AI
-                summaries, contracts and management tools.
+                Import your portfolio, create a branded site and manage applications,
+                contracts, leases and work orders.
               </p>
               {!loading && !isNativeApp() && (
                 <p className="text-sm text-slate-600">
@@ -294,7 +300,7 @@ export default function ProHub() {
               {pro ? "Your tools" : "Included with Pro"}
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {cards.map(([href, title, detail, Icon]) => (
+              {cards.filter(([href]) => pro || !["/list-property", "/buyers", "/my-listings"].includes(href)).map(([href, title, detail, Icon]) => (
                 <a
                   key={href}
                   href={href}

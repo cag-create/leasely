@@ -1,5 +1,7 @@
 import { endProMembership } from "./proLifecycle";
-import { buyerOffers } from "../drizzle/schema";
+import { buyers } from "./buyers";
+import { buyerWork } from "./buyerWork";
+import { buyerOffers, buyerRequests } from "../drizzle/schema";
 import { expect, it } from "vitest";
 import { sites } from "./hoa/sites";
 import { siteInput, managerSlug, liveLink, portalUrl } from "../shared/sites";
@@ -109,7 +111,7 @@ it("fills tenant, lease and repair drafts with explicit typed values", () => {
 const fixture =
   process.env.DATABASE_URL === "mysql://root@127.0.0.1:34791/keycove_test";
 it.runIf(fixture)(
-  "keeps HOA sites private, separate and owner controlled, and limits only free listings",
+  "keeps free listings available and Pro sites disabled when membership ends",
   async () => {
     const db = (await getDb())!;
     const [row] = await db
@@ -137,11 +139,9 @@ it.runIf(fixture)(
         createListing(listing),
         createListing(listing),
       ]);
-      expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+      expect(results.filter(r => r.status === "fulfilled")).toHaveLength(2);
       const p = await createListing({ ...listing, status: "private" });
-      await expect(updateListing(p, id, { status: "active" })).rejects.toThrow(
-        "UPGRADE_REQUIRED"
-      );
+      await updateListing(p, id, { status: "active" });
       await upsertUserSubscription({
         userId: id,
         tier: "paid",
@@ -178,14 +178,23 @@ it.runIf(fixture)(
         status: "active",
         stripeSubscriptionId: sub,
       });
-      await db.insert(buyerOffers).values({
-        code: "feature" + id,
-        owner: id,
-        title: "Test home",
-        kind: "wrap",
-        terms: "sample",
-        visibility: "public",
+      const owner = buyers.createCaller({ user: { id } } as any);
+      const stranger = buyers.createCaller({ user: { id: id + 1 } } as any);
+      const guest = buyers.createCaller({ user: null } as any);
+      const offer = { title: "Test home", kind: "Wrap financing" as const, terms: "sample" };
+      const code = await owner.save(offer);
+      const link = await owner.save(offer);
+      const paused = await owner.save(offer);
+      await owner.visibility({ code: paused, visibility: "paused" });
+      await owner.visibility({ code, visibility: "public" });
+      const [request] = await db.insert(buyerRequests).values({
+        offer: code, name: "Example Buyer", email: "sample-" + id + "@example.org", phone: "",
+        address: "Sample Road", down: "100", monthly: "100", income: "200",
+        proposal: "", aiReview: "private summary",
       });
+      const ref = { code, id: request.insertId };
+      expect((await owner.mine()).requests[0].aiReview).toBe("private summary");
+      const inactive = await createListing({ ...listing, status: "inactive" });
       const manager = "portfolio-" + id;
       await db
         .update(userSubscriptions)
@@ -208,31 +217,49 @@ it.runIf(fixture)(
           .where(eq(marketplaceListings.userId, id));
       const after = await inventory();
       expect(after.find(l => l.id === hidden)?.status).toBe("private");
-      expect(after.filter(l => l.status === "active").map(l => l.id)).toEqual([
-        latest,
-      ]);
+      expect(after.filter(l => l.status === "active")).toHaveLength(4);
+      expect(after.find(l => l.id === inactive)?.status).toBe("inactive");
+      const free = await owner.mine();
+      expect(free.isPro).toBe(false);
+      expect(free.requests[0]).toMatchObject({ aiReview: null, name: "Example Buyer" });
+      expect(free.offers.find(o => o.code === code)?.visibility).toBe("public");
+      expect(free.offers.find(o => o.code === link)?.visibility).toBe("link");
+      expect(free.offers.find(o => o.code === paused)?.visibility).toBe("paused");
+      expect((await guest.browse()).some(o => o.code === code)).toBe(true);
+      expect((await guest.browse()).some(o => o.code === link || o.code === paused)).toBe(false);
+      await expect(guest.save(offer)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      await expect(stranger.visibility({ code, visibility: "paused" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect((await stranger.mine()).requests.some(r => r.id === ref.id)).toBe(false);
+      await expect(owner.invite({ code, email: "sample@example.org" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(owner.decide({ ...ref, action: "approve" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      // An alerted application on a free account should settle without an AI job.
+      await db.update(buyerRequests).set({
+        aiReview: null, alertAt: new Date(), nextWork: new Date(Date.now() - 2000),
+      }).where(eq(buyerRequests.id, ref.id));
+      await buyerWork(ref.id);
+      const [worked] = await db.select().from(buyerRequests).where(eq(buyerRequests.id, ref.id));
+      expect(worked).toMatchObject({ aiReview: null, nextWork: null, attempts: 1 });
+      await owner.review(ref);
+      const extra = await owner.save(offer);
+      await owner.save({ ...offer, code: extra, title: "Updated home" });
+      await owner.visibility({ code: extra, visibility: "public" });
+      expect((await guest.get(extra)).title).toBe("Updated home");
       expect(await getPortalBySubdomain(manager)).toBeNull();
       expect(
         await getPortalByCustomDomain(manager + ".example.org")
       ).toBeNull();
-      await expect(updateListing(p, id, { status: "active" })).rejects.toThrow(
-        "UPGRADE_REQUIRED"
-      );
+      await updateListing(p, id, { status: "inactive" });
       await updateListing(latest, id, { status: "inactive" });
-      expect(
-        (
-          await db.select().from(buyerOffers).where(eq(buyerOffers.owner, id))
-        )[0].visibility
-      ).toBe("paused");
       await updateListing(p, id, { status: "active" });
       expect(await endProMembership(sub)).toBe(false);
       expect(
         (await inventory()).filter(l => l.status === "active")
-      ).toHaveLength(1);
+      ).toHaveLength(3);
       await expect(as(id).public(slug)).rejects.toMatchObject({
         code: "NOT_FOUND",
       });
     } finally {
+      await db.delete(buyerRequests).where(eq(buyerRequests.email, "sample-" + id + "@example.org"));
       await db.delete(buyerOffers).where(eq(buyerOffers.owner, id));
       await db.delete(associationSites).where(eq(associationSites.owner, id));
       await db

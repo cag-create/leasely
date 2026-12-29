@@ -1,4 +1,3 @@
-import {TRPCError} from "@trpc/server";
 import { and, desc, eq, gte, lte, like, or, sql, asc, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { mirrorNotificationToPush } from "./push/service";
@@ -380,21 +379,8 @@ export async function getListingsByUserId(userId: number) {
 export async function createListing(data: InsertMarketplaceListing): Promise<number> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async tx=>{
-    if((data.status??"active")==="active")await enforcePublicLimit(tx,data.userId);
-    const [result]=await tx.insert(marketplaceListings).values(data);
-    return Number(result.insertId);
-  });
-}
-
-async function enforcePublicLimit(tx:Parameters<Parameters<NonNullable<Awaited<ReturnType<typeof getDb>>>["transaction"]>[0]>[0],userId:number,except?:number){
- await tx.select({id:users.id}).from(users).where(eq(users.id,userId)).for("update");
- const [sub]=await tx.select({tier:userSubscriptions.tier}).from(userSubscriptions).where(eq(userSubscriptions.userId,userId));
- if(sub?.tier==="paid")return;
- const [agent]=await tx.select({id:cremeAgents.id}).from(cremeAgents).where(and(eq(cremeAgents.userId,userId),eq(cremeAgents.status,"approved")));
- if(agent)return;
- const [existing]=await tx.select({id:marketplaceListings.id}).from(marketplaceListings).where(and(eq(marketplaceListings.userId,userId),eq(marketplaceListings.status,"active"),except?sql`${marketplaceListings.id} <> ${except}`:undefined)).limit(1);
- if(existing)throw new TRPCError({code:"FORBIDDEN",message:"UPGRADE_REQUIRED"});
+  const [result] = await db.insert(marketplaceListings).values(data);
+  return Number(result.insertId);
 }
 
 // Listing edit/delete: ownership-locked by default. Admins can pass {isAdmin:true}
@@ -410,10 +396,7 @@ export async function updateListing(
   const where = opts?.isAdmin
     ? eq(marketplaceListings.id, id)
     : and(eq(marketplaceListings.id, id), eq(marketplaceListings.userId, userId));
-  await db.transaction(async tx=>{
-    if(data.status==="active"&&!opts?.isAdmin)await enforcePublicLimit(tx,userId,id);
-    await tx.update(marketplaceListings).set({...data,updatedAt:new Date()}).where(where);
-  });
+  await db.update(marketplaceListings).set({ ...data, updatedAt: new Date() }).where(where);
 }
 
 export async function deleteListing(

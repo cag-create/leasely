@@ -25,7 +25,7 @@ const FAQ_CATEGORIES = [
     color: "text-blue-600",
     bg: "bg-blue-50",
     questions: [
-      { q: "How do I list my property on Keycove?", a: "Click 'List Property' in the navigation bar. You'll be guided through a 5-step wizard to add your property details, photos, pricing, and contact info. Your first listing is completely free." },
+      { q: "How do I list my property on Keycove?", a: "Open 'List free' in the navigation bar and choose 'List a rental'. You'll be guided through a 5-step wizard to add your property details, photos, pricing, and contact info. Publish unlimited rentals or choose 'List a purchase offer' to sell for free." },
       { q: "What types of properties can I list?", a: "You can list apartments, houses, condos, townhouses, co-living spaces, and more. Co-living listings allow you to rent individual rooms within a shared property." },
       { q: "How do I edit or remove my listing?", a: "Go to your Dashboard and find the listing you want to manage. You can edit details, deactivate (temporarily hide), or permanently delete any listing." },
       { q: "Can renters browse without an account?", a: "Yes! The marketplace, map view, and all property listings are fully public. No account or payment is ever required just to browse." },
@@ -37,10 +37,10 @@ const FAQ_CATEGORIES = [
     color: "text-green-600",
     bg: "bg-green-50",
     questions: [
-      { q: "What does the Pro plan cost?", a: "The Pro plan is $25/month, cancel anytime. It includes your own branded website and personalized keycove.net URL. It also includes unlimited listings, your own branded portal, AI tenant screening, fraud detection, rental applications, Stripe Connect payouts, waived ACH fees, and priority customer support." },
+      { q: "What does the Pro plan cost?", a: "Pro access is currently by invitation. The paid plan is $25 per month. Pro adds portfolio migration, a branded site and URL, AI application summaries, lease workflows and property management. Unlimited marketplace listings are free." },
       { q: "Are ACH fees really waived for Pro subscribers?", a: "Yes! Standard ACH processing costs 0.8% (capped at $5 per transaction). Pro subscribers have this fee completely waived — your tenants pay rent for free via bank transfer, and you receive 100% of the rent amount." },
       { q: "How do tenant rent payments work?", a: "Pro subscribers connect their bank account via Stripe Connect. Tenants receive a portal login and can pay rent via ACH (free) or card. Funds are deposited directly to your bank account, typically within 1-2 business days." },
-      { q: "Can I cancel my Pro subscription?", a: "Yes, you can cancel anytime from your dashboard. Your Pro features remain active until the end of your billing period." },
+      { q: "Can I cancel my Pro subscription?", a: "Yes, you can cancel anytime from your dashboard. At the end of your billing period, your Pro features and branded site URL go offline. Your public rentals and purchase offers stay visible. Private and paused listings stay hidden." },
     ]
   },
   {

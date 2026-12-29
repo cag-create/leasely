@@ -84,7 +84,7 @@ export default function Welcome() {
             number={2}
             icon={Globe}
             title="Create your first listing"
-            description="Always free — list one property at no extra cost. Add photos, set rent, and publish to the marketplace."
+            description="List unlimited properties for free. Add photos, set rent, and publish to the marketplace."
             cta="Create listing"
             onClick={() => navigate("/list-property")}
           />

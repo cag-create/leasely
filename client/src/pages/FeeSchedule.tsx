@@ -96,7 +96,7 @@ export default function FeeSchedule() {
             <Row
               label="Active listings"
               desc="Properties published on the Keycove marketplace."
-              free="1 listing"
+              free="Unlimited"
               pro="Unlimited"
               proHighlight
             />

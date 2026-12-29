@@ -104,7 +104,8 @@ export const buyers = router({
       );
       return { received: true };
     }),
-  mine: pro.query(async ({ ctx }) => {
+  mine: protectedProcedure.query(async ({ ctx }) => {
+    const isPro = (await getUserSubscription(ctx.user.id))?.tier === "paid";
     const db = await database();
     const offers = await db
       .select()
@@ -123,9 +124,13 @@ export const buyers = router({
           )
           .orderBy(desc(r.created))
       : [];
-    return { offers, requests };
+    return {
+      offers,
+      requests: isPro ? requests : requests.map(row => ({ ...row, aiReview: null })),
+      isPro,
+    };
   }),
-  save: pro
+  save: protectedProcedure
     .input(offerFields.extend({ code: code.optional() }))
     .mutation(async ({ ctx, input }) => {
       const db = await database();
@@ -142,7 +147,7 @@ export const buyers = router({
       await db.insert(o).values({ ...fields, owner: ctx.user.id, code: key });
       return key;
     }),
-  visibility: pro
+  visibility: protectedProcedure
     .input(z.object({ code, visibility: z.enum(["link", "public", "paused"]) }))
     .mutation(async ({ ctx, input }) => {
       await ownedOffer(ctx.user.id, input.code);
@@ -194,7 +199,7 @@ export const buyers = router({
         .set({ approvedBy: ctx.user.id, approvedAt: new Date() })
         .where(key);
     }),
-  review: pro
+  review: protectedProcedure
     .input(z.object({ code, id: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
       await ownedOffer(ctx.user.id, input.code);

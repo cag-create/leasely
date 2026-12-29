@@ -124,10 +124,10 @@ export default function Onboarding() {
             </div>
             <div className="font-black text-gray-900 mb-1">I'm a Landlord / PM</div>
             <p className="text-sm text-gray-500 leading-relaxed">
-              List properties, screen tenants with AI, and manage your rental portfolio from one place.
+              Publish unlimited rental and purchase listings for free. Pro adds portfolio management and AI application summaries.
             </p>
             <div className="mt-4 space-y-1.5">
-              {["1 free listing on marketplace", "Views & saves analytics", "Upgrade for branded portal", "AI application summaries (Pro)"].map((f, i) => (
+              {["Unlimited free listings", "Views & saves analytics", "Upgrade for branded portal", "AI application summaries (Pro)"].map((f, i) => (
                 <div key={f} className="flex items-center gap-2 text-xs text-gray-500">
                   <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${i < 2 ? "text-emerald-500" : "text-gray-300"}`} />
                   <span className={i >= 2 ? "text-gray-400" : ""}>{f}</span>
