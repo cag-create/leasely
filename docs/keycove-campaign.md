@@ -19,4 +19,4 @@ Keycove is an AI-powered real estate marketplace for finding, renting, buying an
 
 This is a campaign plan. No automated outreach, ad spending or paid enrollment is authorized by this brief.
 
-The homepage uses [Pexels photo 259588](https://images.pexels.com/photos/259588/pexels-photo-259588.jpeg) under the [Pexels license](https://www.pexels.com/license/). It is a marketing photo. Do not represent it as available inventory.
+The homepage uses [Pexels photo 106399](https://images.pexels.com/photos/106399/pexels-photo-106399.jpeg) under the [Pexels license](https://www.pexels.com/license/). It is a marketing photo. Do not represent it as available inventory.
