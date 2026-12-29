@@ -1,3 +1,4 @@
+import {startMonitor} from "../productionChecks";
 import {standalone,eventPath,redrockClient} from "../redrock";
 /**
  * Automation health sweep.
@@ -145,7 +146,7 @@ export async function runAutomationSweep(): Promise<{ checks: SweepCheck[]; ok: 
 
 function adminEmailTarget(): string {
   return process.env.ADMIN_EMAIL
-    ?? process.env.FROM_EMAIL?.match(/<([^>]+)>/)?.[1]
+    // Route production incidents to the owner, never the outbound noreply address.
     ?? "chadglover10@gmail.com";
 }
 
@@ -187,7 +188,13 @@ let schedulerHandle: ReturnType<typeof setInterval> | null = null;
 
 /** Install the recurring sweep. Idempotent — clears any prior interval. */
 export function startAutomationSweepScheduler(): void {
-  if (schedulerHandle) clearInterval(schedulerHandle);
+  if (schedulerHandle) return;
+  if (process.env.NODE_ENV === "production" && new URL(APP_URL).hostname==="keycove.net") {
+    startMonitor(names=>sendEmail({
+      to:adminEmailTarget(), subject:"Keycove production check failed",
+      html:"<p>These checks failed twice: "+names.join(", ")+".</p><p>See <a href='https://keycove.net/admin?tab=command'>Command center</a> for current status.</p>"
+    }));
+  }
   // First sweep ~2 min after boot so DB / Stripe / email clients are warm.
   setTimeout(() => { void runAndReport("boot"); }, 120_000);
   schedulerHandle = setInterval(() => { void runAndReport("6h"); }, SIX_HOURS_MS);

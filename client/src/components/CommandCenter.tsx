@@ -15,7 +15,7 @@ export default function CommandCenter() {
           : "Loading Keycove…"}
       </p>
     );
-  const { latest: r, history, rentals, offers } = q.data;
+  const { latest: r, history, rentals, offers, outreach } = q.data;
   const live = [
     ["Public rentals", rentals],
     ["Purchase offers", offers],
@@ -72,6 +72,37 @@ export default function CommandCenter() {
       </header>
       <h3 className="font-semibold">Live marketplace</h3>
       {counts(live)}
+      <section className="border bg-card rounded-2xl p-4 space-y-2">
+        <h3 className="font-semibold">Production checks</h3>
+        {q.data.monitor ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Every 15 minutes · Last run{" "}
+              {new Date(q.data.monitor.time).toLocaleString()}
+            </p>
+            {Date.now() - q.data.monitor.time > 20 * 60000 && (
+              <p role="alert">Check overdue. Last results may be stale.</p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {q.data.monitor.checks.map(c => (
+                <span
+                  key={c.name}
+                  className={
+                    "text-xs font-medium px-3 py-2 rounded-lg " +
+                    (c.ok
+                      ? "bg-teal-50 text-teal-900"
+                      : "bg-red-50 text-red-900")
+                  }
+                >
+                  {c.name} · {c.ok ? "Passed" : "Failed"}
+                </span>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="text-sm">Awaiting a production check.</p>
+        )}
+      </section>
       {q.error && (
         <p role="alert">Refresh failed. Showing the last saved results.</p>
       )}
@@ -89,6 +120,64 @@ export default function CommandCenter() {
             </p>
           </div>
           {counts(pipeline)}
+          {outreach.length > 0 && (
+            <section className="rounded-2xl border bg-card p-4 space-y-4">
+              <h3 className="font-bold text-lg">First seven invitations</h3>
+              {counts([
+                ["Sent", outreach.filter(r => r.sentAt).length],
+                ["Replied", outreach.filter(r => r.replyAt).length],
+                ["Followed up", outreach.filter(r => r.followedAt).length],
+                [
+                  "Public listings",
+                  outreach.reduce((n, r) => n + r.links.length, 0),
+                ],
+              ])}
+              <p className="text-sm text-muted-foreground">
+                Replies update with the team briefing. Listing counts refresh
+                every minute and include public rentals and offers created since
+                outreach by matching verified accounts or confirmed listing
+                links. Each link counts once.
+              </p>
+              <ul className="divide-y">
+                {outreach.map(r => (
+                  <li
+                    key={r.code}
+                    className="flex flex-wrap gap-2 justify-between items-center py-3"
+                  >
+                    <div className="min-w-0">
+                      <strong className="text-sm">{r.name}</strong>
+                      <div className="text-xs text-muted-foreground">
+                        {r.code} ·{" "}
+                        {r.sentAt
+                          ? "Sent " + new Date(r.sentAt).toLocaleDateString()
+                          : "Unsent"}
+                        {r.followedAt
+                          ? " · Followed up " +
+                            new Date(r.followedAt).toLocaleDateString()
+                          : ""}
+                        {r.replyAt
+                          ? " · Replied " +
+                            new Date(r.replyAt).toLocaleDateString()
+                          : ""}
+                      </div>
+                    </div>
+                    <span className="text-sm rounded-md bg-muted px-2 py-1 capitalize">
+                      {r.status}
+                    </span>
+                    <div className="flex flex-wrap gap-2 text-sm">
+                      {r.links.length === 0
+                        ? "0 listings"
+                        : r.links.map((url, i) => (
+                            <a key={url} className="underline" href={url}>
+                              Listing {i + 1}
+                            </a>
+                          ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="rounded-2xl border-l-4 border-teal-600 bg-teal-50 p-5 text-slate-900">
             <h3 className="font-bold mb-1">Owner briefing</h3>
             <p>{r.note}</p>

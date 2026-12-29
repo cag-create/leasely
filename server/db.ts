@@ -2028,6 +2028,29 @@ export async function revokePropertyManagerAccess(id: number, ownerUserId: numbe
 
 // ─── Vendor Dispatch Requests ─────────────────────────────────────────────────
 
+/** Serialize approvals for competing bids on the same work order. */
+export async function approveWorkOrderBid(dr: VendorDispatchRequest, vendor: Vendor) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.transaction(async tx=>{
+    const [wo]=await tx.select().from(workOrders).where(and(
+      eq(workOrders.id,dr.workOrderId),eq(workOrders.userId,dr.landlordUserId),
+    )).for("update");
+    if (!wo || (wo.status!=="open" && wo.status!=="dispatched") ||
+        vendor.userId!==wo.userId || vendor.id!==dr.vendorId) return false;
+    const bids=await tx.select().from(vendorDispatchRequests).where(and(
+      eq(vendorDispatchRequests.workOrderId,wo.id),eq(vendorDispatchRequests.landlordUserId,wo.userId),
+    )).for("update");
+    if (bids.some(b=>b.landlordApproved) || !bids.some(b=>b.id===dr.id && b.vendorId===vendor.id && b.status==="accepted")) return false;
+    const now=new Date();
+    await tx.update(vendorDispatchRequests).set({landlordApproved:1,approvedAt:now}).where(eq(vendorDispatchRequests.id,dr.id));
+    const other=bids.filter(b=>b.id!==dr.id && b.status!=="no_response").map(b=>b.id);
+    if(other.length) await tx.update(vendorDispatchRequests).set({status:"declined"}).where(inArray(vendorDispatchRequests.id,other));
+    await tx.update(workOrders).set({status:"vendor_confirmed",vendorConfirmedAt:now,vendorId:vendor.id,vendorName:vendor.name,vendorEmail:vendor.email,vendorPhone:vendor.phone}).where(eq(workOrders.id,wo.id));
+    return true;
+  });
+}
+
 export async function createVendorDispatchRequest(data: Omit<InsertVendorDispatchRequest, "id">): Promise<number> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");

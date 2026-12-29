@@ -1,3 +1,5 @@
+import { availableVendor, dispatchAccess, recipient, requestBids, sendRequest, verifyVendor } from "./workOrderDispatch";
+import { approveWorkOrderBid } from "./db";
 import { commandCenter } from "./commandCenter";
 import { REFERRAL_REWARD } from "../shared/referralReward";
 import {sites} from "./hoa/sites";
@@ -33,9 +35,9 @@ import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { notifyOwner } from "./_core/notification";
 import {
   sendEmail,
-  workOrderDispatchEmail, tenantMaintenanceConfirmEmail, landlordMaintenanceAlertEmail,
+  tenantMaintenanceConfirmEmail, landlordMaintenanceAlertEmail,
   leaseAgreementEmail, leaseSignedPaymentEmail,
-  vendorDispatchRequestEmail, vendorQuoteReceivedEmail, vendorJobCompleteEmail,
+  vendorQuoteReceivedEmail,
   newInquiryEmail,
 } from "./_core/email";
 import Stripe from "stripe";
@@ -202,7 +204,7 @@ import {
   // Property Manager Access
   createPropertyManagerAccess, getPropertyManagersByOwner, getPropertiesManagedBy, updatePropertyManagerAccess, revokePropertyManagerAccess,
   // Vendor Dispatch
-  createVendorDispatchRequest, getDispatchsByWorkOrder, getDispatchsByVendor, updateVendorDispatchRequest, getDispatchById,
+  getDispatchsByWorkOrder, getDispatchsByVendor, updateVendorDispatchRequest, getDispatchById,
   createRentPayment, updateRentPayment, listRentPaymentsByLease, listRentPaymentsByLandlord, getRentPaymentByLeasePeriod, getRentPaymentById,
   // In-app notifications
   createNotification, listNotificationsForUser, countUnreadNotifications, markNotificationRead, markAllNotificationsRead,
@@ -1989,99 +1991,67 @@ export const appRouter = router({
       return getWorkOrders(ctx.user.id);
     }),
     create: protectedProcedure.input(z.object({
-      title: z.string().min(1),
+      title: z.string().trim().min(1).max(255),
       description: z.string().optional(),
-      category: z.string().optional(),
+      category: z.enum(["plumbing","electrical","hvac","appliance","structural","pest_control","cleaning","landscaping","other"]).default("other"),
       priority: z.enum(["low", "medium", "high", "emergency"]).default("medium"),
       propertyAddress: z.string().optional(),
-      crmPropertyId: z.number().optional(),
-      listingId: z.number().optional(),
+      crmPropertyId: z.number().int().positive().optional(),
+      listingId: z.number().int().positive().optional(),
       tenantName: z.string().optional(),
       tenantEmail: z.string().optional(),
       tenantPhone: z.string().optional(),
-      vendorId: z.number().optional(),
+      vendorId: z.number().int().positive().optional(),
     })).mutation(async ({ ctx, input }) => {
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN" });
 
-      // Use AI to summarize and categorize the work order
-      let aiSummary = input.description ?? "";
-      try {
+      const vendor = input.vendorId ? await getVendorById(input.vendorId) : undefined;
+      if (input.vendorId && (!vendor || vendor.userId !== ctx.user.id || !availableVendor(vendor))) {
+        throw new TRPCError({code:"BAD_REQUEST",message:"Select an active vendor with an email address."});
+      }
+      if (input.crmPropertyId && !await getCrmPropertyById(input.crmPropertyId,ctx.user.id) ||
+          input.listingId && (await getListingById(input.listingId))?.userId !== ctx.user.id)
+        throw new TRPCError({code:"NOT_FOUND",message:"Property unavailable."});
+
+      // Summarization is optional and never confirms dispatch.
+      let aiSummary = "";
+      if (process.env.BUILT_IN_FORGE_API_KEY || process.env.OPENAI_API_KEY) try {
         const { createOpenAI } = await import("@ai-sdk/openai");
         const { generateText } = await import("ai");
         const openai = createOpenAI({ baseURL: (process.env.BUILT_IN_FORGE_API_URL ?? "https://api.openai.com") + "/v1", apiKey: process.env.BUILT_IN_FORGE_API_KEY ?? process.env.OPENAI_API_KEY ?? "" });
         const result = await generateText({
           model: openai("gpt-4o-mini"),
           prompt: `You are a property maintenance assistant. Summarize this work order in 1-2 sentences and confirm receipt. Work order: "${input.title} - ${input.description ?? ""}". Reply with a brief professional confirmation.`,
-          maxOutputTokens: 100,
+          maxOutputTokens: 100, maxRetries:0, abortSignal:AbortSignal.timeout(8000),
         });
         aiSummary = result.text;
       } catch { /* AI optional */ }
 
-      // Find vendor for this work order if vendorId provided
-      let vendorName: string | undefined;
-      let vendorEmail: string | undefined;
-      let vendorPhone: string | undefined;
-      if (input.vendorId) {
-        const allVendors = await getVendors(ctx.user.id);
-        const vendor = allVendors.find(v => v.id === input.vendorId);
-        if (vendor) {
-          vendorName = vendor.name;
-          vendorEmail = vendor.email ?? undefined;
-          vendorPhone = vendor.phone ?? undefined;
-        }
-      }
-
       const id = await createWorkOrder({
-        ...input,
-        userId: ctx.user.id,
-        aiSummary,
-        vendorName,
-        vendorEmail,
-        vendorPhone,
-        category: (input.category as any) ?? "other",
-        status: input.vendorId ? "dispatched" : "open",
-        dispatchedAt: input.vendorId ? new Date() : undefined,
+        ...input, userId: ctx.user.id, aiSummary,
+        vendorName:vendor?.name, vendorEmail:vendor?.email, vendorPhone:vendor?.phone, status:"open",
       });
-
-      // Notify vendor by email if assigned
-      if (vendorEmail) {
-        const landlord = await getUserByOpenId(ctx.user.openId);
-        sendEmail({
-          to: vendorEmail,
-          subject: `Work Order: ${input.title} — ${input.propertyAddress ?? "Property"}`,
-          html: workOrderDispatchEmail({
-            vendorName: vendorName ?? "Vendor",
-            propertyAddress: input.propertyAddress ?? "N/A",
-            issueTitle: input.title,
-            description: input.description ?? "",
-            priority: input.priority,
-            landlordName: landlord?.name ?? undefined,
-            landlordEmail: landlord?.email ?? undefined,
-          }),
-        }).catch(() => {});
-      }
-
-      return { id, aiSummary };
+      const wo = vendor ? await getWorkOrderById(id,ctx.user.id) : undefined;
+      const dispatched = vendor && wo ? (await requestBids(wo,[vendor])).dispatched : 0;
+      return {id, aiSummary, dispatched};
     }),
     update: protectedProcedure.input(z.object({
-      id: z.number(),
-      status: z.string().optional(),
-      estimatedCost: z.number().optional(),
-      actualCost: z.number().optional(),
-      notes: z.string().optional(),
-      vendorId: z.number().optional(),
-      vendorName: z.string().optional(),
-      vendorEmail: z.string().optional(),
-      vendorPhone: z.string().optional(),
-    })).mutation(async ({ ctx, input }) => {
-      const { id, ...data } = input;
-      const updateData: Record<string, any> = { ...data };
-      if (data.status === "dispatched") updateData.dispatchedAt = new Date();
-      if (data.status === "vendor_confirmed") updateData.vendorConfirmedAt = new Date();
-      if (data.status === "resolved") updateData.resolvedAt = new Date();
-      await updateWorkOrder(id, ctx.user.id, updateData);
-      return { success: true };
+      id:z.number().int().positive(),
+      status:z.enum(["open","in_progress","resolved","cancelled"]).optional(),
+      estimatedCost:z.number().int().nonnegative().optional(),
+      actualCost:z.number().int().nonnegative().optional(),
+      notes:z.string().max(5000).optional(),
+    }).strict()).mutation(async ({ctx,input})=>{
+      if ((await getUserSubscription(ctx.user.id))?.tier !== "paid") throw new TRPCError({code:"FORBIDDEN"});
+      const {id,...data}=input;
+      const wo=await getWorkOrderById(id,ctx.user.id);
+      if(!wo) throw new TRPCError({code:"NOT_FOUND"});
+      await updateWorkOrder(id,ctx.user.id,{
+        ...data,
+        ...(data.status && data.status!==wo.status ? {resolvedAt:data.status==="resolved"?new Date():null} : {}),
+      });
+      return {success:true};
     }),
     // Research local handymen/contractors via Google Places when no vendor is on file
     findVendor: protectedProcedure.input(z.object({
@@ -2093,6 +2063,7 @@ export const appRouter = router({
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN" });
 
+      if (!await getWorkOrderById(input.workOrderId,ctx.user.id)) throw new TRPCError({code:"NOT_FOUND"});
       // ── Step 1: Google Places search for local contractors ──────────────────
       type FoundVendor = { name: string; phone: string; address: string; rating?: number; website?: string };
       const foundVendors: FoundVendor[] = [];
@@ -2142,20 +2113,13 @@ export const appRouter = router({
         outreachEmail = result.text;
       } catch { outreachEmail = "AI unavailable — please compose email manually."; }
 
-      // ── Step 3: Mark work order dispatched + notify landlord ────────────────
+      // Research alone never dispatches the job or overwrites owner notes.
       const foundCount = foundVendors.length;
-      await updateWorkOrder(input.workOrderId, ctx.user.id, {
-        status: "dispatched",
-        dispatchedAt: new Date(),
-        notes: foundCount > 0
-          ? `Found ${foundCount} local ${input.trade}(s) via Google: ${foundVendors.map(v => v.name).join(", ")}`
-          : `AI outreach drafted for ${input.trade} in ${input.city}, ${input.state}`,
-      });
-
+      let emailed = false;
       const landlordForOutreach = await getUserByOpenId(ctx.user.openId);
       if (landlordForOutreach?.email) {
         const vendorRows = foundVendors.length > 0
-          ? `<h3 style="color:#1B2B5E;margin-top:20px">Local ${input.trade}s Found Near ${input.city}, ${input.state}</h3>
+          ? `<h3 style="color:#1B2B5E;margin-top:20px">Local ${escapeText(input.trade)}s Found Near ${escapeText(input.city)}, ${escapeText(input.state)}</h3>
              <table style="width:100%;border-collapse:collapse;font-size:14px">
                <thead><tr style="background:#f3f4f6">
                  <th style="text-align:left;padding:8px;border:1px solid #e5e7eb">Business</th>
@@ -2174,22 +2138,22 @@ export const appRouter = router({
              </table>`
           : `<p style="color:#6b7280">No Google Places results — add your own vendors or use the outreach email below.</p>`;
 
-        sendEmail({
+        emailed = await sendEmail({
           to: landlordForOutreach.email,
           subject: `[Keycove] ${foundCount > 0 ? `${foundCount} Local ${input.trade}s Found` : "Vendor Outreach Drafted"} — ${input.city}, ${input.state}`,
           html: `<div style="font-family:sans-serif;max-width:640px;margin:0 auto;padding:24px">
             <h2 style="color:#1B2B5E">Vendor Research Complete</h2>
-            <p>Keycove searched for a <strong>${input.trade}</strong> near <strong>${input.city}, ${input.state}</strong>.</p>
+            <p>Keycove searched for a <strong>${escapeText(input.trade)}</strong> near <strong>${escapeText(input.city)}, ${escapeText(input.state)}</strong>.</p>
             ${vendorRows}
             <h3 style="color:#1B2B5E;margin-top:24px">AI-Drafted Outreach Email</h3>
             <p style="color:#6b7280;font-size:13px">Copy and send this to any of the vendors above:</p>
-            <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:16px;white-space:pre-wrap;font-size:14px">${outreachEmail}</div>
+            <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:16px;white-space:pre-wrap;font-size:14px">${escapeText(outreachEmail)}</div>
             <p style="color:#9ca3af;font-size:11px;margin-top:16px">Powered by Keycove · Google Places</p>
           </div>`,
-        }).catch(() => {});
+        }).catch(() => false);
       }
 
-      return { outreachEmail, vendors: foundVendors };
+      return { emailed, outreachEmail, vendors: foundVendors };
     }),
 
     // ── Tenant submits a maintenance request (no Keycove login needed) ────────
@@ -2260,12 +2224,9 @@ export const appRouter = router({
       //   2. Landlord has round-robin enabled → least-dispatched vendor (round_robin)
       //   3. Default → every active vendor with an email (all_vendors)
       const allVendorsList = await getVendors(tenant.landlordUserId);
-      const vendorsWithEmail = allVendorsList.filter(v => v.email && v.isActive);
+      const vendorsWithEmail = allVendorsList.filter(availableVendor);
 
       if (vendorsWithEmail.length > 0) {
-        const APP_URL_AUTO = process.env.VITE_APP_URL ?? "https://keycove.net";
-        const isEmergency = input.priority === "emergency";
-        const sub2 = await getUserSubscription(tenant.landlordUserId);
 
         let vendorsToNotify = vendorsWithEmail;
         let dispatchReason: "favorite" | "round_robin" | "all_vendors" = "all_vendors";
@@ -2282,7 +2243,7 @@ export const appRouter = router({
 
         // Step 2: No favorite (or favorite no longer in pool) → check round-robin.
         if (dispatchReason === "all_vendors") {
-          const useRoundRobin = (sub2 as any)?.roundRobinEnabled === 1;
+          const useRoundRobin = sub.roundRobinEnabled === 1;
           if (useRoundRobin) {
             const allDispatches = await Promise.all(vendorsWithEmail.map(v => getDispatchsByVendor(v.id)));
             const countMap = vendorsWithEmail.map((v, i) => ({ vendor: v, count: allDispatches[i].length }));
@@ -2292,32 +2253,8 @@ export const appRouter = router({
           }
         }
 
-        for (const v of vendorsToNotify) {
-          const dispatchId = await createVendorDispatchRequest({
-            workOrderId,
-            vendorId: v.id,
-            landlordUserId: tenant.landlordUserId,
-            status: "sent",
-            sentAt: new Date(),
-          });
-          const accepted=await sendEmail({
-            to: v.email!,
-            subject: `${isEmergency ? "🚨 EMERGENCY — " : ""}Work Request: ${input.title} — ${propertyAddress}`,
-            html: vendorDispatchRequestEmail({
-              vendorName: v.name,
-              propertyAddress,
-              issueTitle: input.title,
-              description: input.description ?? "",
-              priority: input.priority,
-              photos: input.photos ?? [],
-              responseUrl: `${APP_URL_AUTO}/vendor/respond/${dispatchId}`,
-              isEmergency,
-            }),
-          });
-          if(accepted)vendorsNotified++;
-          else await updateVendorDispatchRequest(dispatchId,{status:"no_response"});
-        }
-        if(vendorsNotified)await updateWorkOrder(workOrderId,tenant.landlordUserId,{status:"dispatched",dispatchedAt:new Date(),dispatchReason});
+        const wo=await getWorkOrderById(workOrderId,tenant.landlordUserId);
+        if(wo) vendorsNotified=(await requestBids(wo,vendorsToNotify,dispatchReason)).dispatched;
       }
       }catch{console.warn("Vendor dispatch needs review",workOrderId)}
 
@@ -2368,7 +2305,7 @@ export const appRouter = router({
       if (!wo || wo.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
       const bids = await getDispatchsByWorkOrder(input.workOrderId);
       const allVendors = await getVendors(ctx.user.id);
-      return bids.map(b => ({
+      return bids.filter(b=>b.landlordUserId===ctx.user.id).map(b => ({
         ...b,
         vendorName: allVendors.find(v => v.id === b.vendorId)?.name ?? "Unknown Vendor",
         vendorEmail: allVendors.find(v => v.id === b.vendorId)?.email ?? null,
@@ -2379,7 +2316,7 @@ export const appRouter = router({
     // ── Dispatch to ALL vendors in the landlord's list for a property state ────
     dispatchToAll: protectedProcedure.input(z.object({
       workOrderId: z.number(),
-      photos: z.array(z.string()).optional(), // photo URLs
+      photos: z.array(z.string().url().regex(/^https?:\/\//)).max(20).optional(), // photo URLs
     })).mutation(async ({ ctx, input }) => {
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN" });
@@ -2387,77 +2324,50 @@ export const appRouter = router({
       const wo = await getWorkOrderById(input.workOrderId, ctx.user.id);
       if (!wo || wo.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
 
-      const allVendors = await getVendors(ctx.user.id);
-      const vendorsWithEmail = allVendors.filter(v => v.email && v.isActive);
-
-      if (vendorsWithEmail.length === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No vendors with email addresses found." });
-
-      const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
-      const landlord = await getUserByOpenId(ctx.user.openId);
-      let dispatched = 0;
-
-      // If photos provided, persist them on the work order
-      if (input.photos?.length) {
-        await updateWorkOrder(input.workOrderId, ctx.user.id, { photos: JSON.stringify(input.photos) });
+      if (wo.status!=="open" && wo.status!=="dispatched") throw new TRPCError({code:"PRECONDITION_FAILED",message:"Only open, unassigned work orders can request bids."});
+      const prior=await getDispatchsByWorkOrder(wo.id);
+      if(prior.some(b=>b.landlordApproved)) throw new TRPCError({code:"CONFLICT", message:"A bid has already been approved."});
+      const vendors=(await getVendors(ctx.user.id)).filter(v=>availableVendor(v) && !prior.some(b=>b.vendorId===v.id && b.status!=="no_response"));
+      if(!vendors.length) throw new TRPCError({code:"PRECONDITION_FAILED", message:"No new active vendors with email. Use Resend link for an existing request."});
+      if(input.photos?.length) {
+        wo.photos=JSON.stringify(input.photos);
+        await updateWorkOrder(wo.id,wo.userId,{photos:wo.photos});
       }
-
-      for (const vendor of vendorsWithEmail) {
-        // Create a dispatch request record
-        const dispatchId = await createVendorDispatchRequest({
-          workOrderId: wo.id,
-          vendorId: vendor.id,
-          landlordUserId: ctx.user.id,
-          status: "sent",
-          sentAt: new Date(),
-        });
-
-        const respondUrl = `${APP_URL}/vendor/respond/${dispatchId}`;
-
-        sendEmail({
-          to: vendor.email!,
-          subject: `${wo.priority === "emergency" ? "🚨 EMERGENCY — " : ""}Work Request: ${wo.title} — ${wo.propertyAddress ?? "Property"}`,
-          html: vendorDispatchRequestEmail({
-            vendorName: vendor.name,
-            propertyAddress: wo.propertyAddress ?? "N/A",
-            issueTitle: wo.title,
-            description: wo.description ?? "",
-            priority: wo.priority ?? "medium",
-            photos: input.photos ?? (wo.photos ? JSON.parse(wo.photos) : []),
-            responseUrl: respondUrl,
-            isEmergency: wo.priority === "emergency",
-          }),
-        }).catch(() => {});
-
-        dispatched++;
-      }
-
-      // Update work order status
-      await updateWorkOrder(input.workOrderId, ctx.user.id, { status: "dispatched", dispatchedAt: new Date() });
-
-      return { success: true, dispatched };
+      return requestBids(wo,vendors,"all_vendors",prior);
+    }),
+    resend: protectedProcedure.input(z.object({dispatchId:z.number().int().positive()})).mutation(async({ctx,input})=>{
+      if ((await getUserSubscription(ctx.user.id))?.tier !== "paid") throw new TRPCError({code:"FORBIDDEN"});
+      const dr=await getDispatchById(input.dispatchId);
+      if(!dr || dr.status==="declined" || dr.completedAt) throw new TRPCError({code:"NOT_FOUND"});
+      const {wo,vendor}=await recipient(dr,ctx.user.id);
+      if(wo.status==="resolved" || wo.status==="cancelled" || (!dr.landlordApproved && wo.status!=="open" && wo.status!=="dispatched"))
+        throw new TRPCError({code:"PRECONDITION_FAILED"});
+      const accepted=await sendRequest(wo,vendor,dr);
+      if(accepted && wo.status==="open" && !dr.landlordApproved)
+        await updateWorkOrder(wo.id,ctx.user.id,{status:"dispatched",dispatchedAt:new Date()});
+      return {accepted};
     }),
 
-    // ── Vendor: upload a photo or invoice file (public, gated by dispatchId) ─
-    // The dispatch URL is the only auth surface for the contractor — they
-    // don't have a Keycove account. We require a valid dispatchId so random
-    // strangers can't burn through Cloudinary storage.
+    // Vendor endpoints require a signed, time-limited link tied to this recipient and job.
     vendorUpload: publicProcedure
       .input(z.object({
-        dispatchId: z.number().int().positive(),
+        ...dispatchAccess,
         fileName: z.string().max(200),
         fileType: z.string().max(100),
         fileData: z.string(), // base64
         kind: z.enum(["inspection", "completion", "invoice"]),
       }))
       .mutation(async ({ input }) => {
-        const dr = await getDispatchById(input.dispatchId);
-        if (!dr) throw new TRPCError({ code: "NOT_FOUND" });
+        const {dr}=await verifyVendor(input);
+        if(!dr.landlordApproved || dr.status!=="accepted" || dr.completedAt || (input.kind!=="inspection" && !dr.inspectedAt))
+          throw new TRPCError({code:"FORBIDDEN"});
         const buffer = Buffer.from(input.fileData, "base64");
         if (buffer.length > 10 * 1024 * 1024) {
           throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: "Files must be under 10 MB." });
         }
-        const ext = input.fileName.split(".").pop()?.toLowerCase() ?? "jpg";
-        const key = `vendor-dispatch/${input.dispatchId}/${input.kind}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        const ext = ({"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/heic":"heic","application/pdf":"pdf"} as Record<string,string>)[input.fileType];
+        if(!ext || (ext==="pdf" && input.kind!=="invoice")) throw new TRPCError({code:"BAD_REQUEST",message:"Choose a supported photo or a PDF invoice."});
+        const key = `vendor-dispatch/${input.dispatchId}/${input.kind}/${crypto.randomUUID()}.${ext}`;
         const { url } = await storagePut(key, buffer, input.fileType);
         return { url };
       }),
@@ -2466,19 +2376,18 @@ export const appRouter = router({
     // Public — vendor URL is the auth surface. Returns the dispatch + the
     // associated work order title/address so the vendor knows the job.
     getDispatchPublic: publicProcedure
-      .input(z.object({ dispatchId: z.number().int().positive() }))
-      .query(async ({ input }) => {
-        const dr = await getDispatchById(input.dispatchId);
-        if (!dr) throw new TRPCError({ code: "NOT_FOUND" });
-        const wo = await getWorkOrderById(dr.workOrderId, dr.landlordUserId);
+      .input(z.object(dispatchAccess))
+      .mutation(async ({ input }) => {
+        const {dr,wo}=await verifyVendor(input);
         // Derive stage from the dispatch row so the client can pick a panel.
-        let stage: "respond" | "inspect" | "complete" | "awaiting_approval" | "paid" | "declined";
+        let stage: "approved" | "quoted" | "respond" | "inspect" | "complete" | "awaiting_approval" | "paid" | "declined";
         if (dr.status === "declined") stage = "declined";
         else if (dr.paymentStatus === "paid") stage = "paid";
-        else if (dr.landlordApprovedCompletion) stage = "awaiting_approval";
+        else if (dr.landlordApprovedCompletion) stage = "approved";
         else if (dr.completedAt) stage = "awaiting_approval";
         else if (dr.inspectedAt) stage = "complete";
         else if (dr.landlordApproved) stage = "inspect";
+        else if (dr.status==="accepted") stage="quoted";
         else stage = "respond";
         return {
           stage,
@@ -2508,13 +2417,16 @@ export const appRouter = router({
     // ── Vendor responds with availability + quote ─────────────────────────────
     // Public — vendor doesn't need a Keycove account
     vendorRespond: publicProcedure.input(z.object({
-      dispatchId: z.number(),
+      ...dispatchAccess,
       action: z.enum(["accept", "decline"]),
       proposedDate: z.string().optional(),
       proposedTimeSlot: z.string().optional(),
-      quoteCents: z.number().optional(),
+      quoteCents: z.number().int().nonnegative().optional(),
       notes: z.string().optional(),
     })).mutation(async ({ input }) => {
+      const verified = await verifyVendor(input);
+      if (!["sent","viewed"].includes(verified.dr.status) || !["open","dispatched"].includes(verified.wo.status ?? ""))
+        throw new TRPCError({code:"CONFLICT",message:"This bid is no longer open."});
       await updateVendorDispatchRequest(input.dispatchId, {
         status: input.action === "accept" ? "accepted" : "declined",
         proposedDate: input.proposedDate,
@@ -2526,155 +2438,61 @@ export const appRouter = router({
 
       // Notify landlord if accepted
       if (input.action === "accept") {
-        // Fetch dispatch record directly
-        const { getDb } = await import("./db");
-        const db = await getDb();
-        if (db) {
-          const { vendorDispatchRequests } = await import("../drizzle/schema");
-          const { eq } = await import("drizzle-orm");
-          const rows = await db.select().from(vendorDispatchRequests).where(eq(vendorDispatchRequests.id, input.dispatchId)).limit(1);
-          const dr = rows[0];
-          if (dr) {
-            const landlord = await getUserById(dr.landlordUserId);
-            const wo = await getWorkOrderById(dr.workOrderId, dr.landlordUserId);
-            const allVendors = await getVendors(dr.landlordUserId);
-            const vendor = allVendors.find(v => v.id === dr.vendorId);
-            if (landlord?.email && wo) {
-              const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
-              sendEmail({
-                to: landlord.email,
-                subject: `✅ Vendor Responded — ${wo.title}`,
-                html: vendorQuoteReceivedEmail({
-                  landlordName: landlord.name ?? "",
-                  vendorName: vendor?.name ?? "Vendor",
-                  issueTitle: wo.title,
-                  propertyAddress: wo.propertyAddress ?? "",
-                  proposedDate: input.proposedDate ?? "",
-                  proposedTimeSlot: input.proposedTimeSlot ?? "",
-                  quoteDollars: input.quoteCents ? input.quoteCents / 100 : 0,
-                  vendorNotes: input.notes,
-                  approveUrl: `${APP_URL}/work-orders?approveDispatch=${input.dispatchId}`,
-                  dashboardUrl: `${APP_URL}/work-orders`,
-                }),
-              }).catch(() => {});
-            }
-          }
-        }
+        const {dr,wo,vendor}=verified;
+        const landlord=await getUserById(dr.landlordUserId);
+        const dashboardUrl=(process.env.VITE_APP_URL || "https://keycove.net")+"/work-orders?focus="+wo.id;
+        if(landlord?.email) await sendEmail({
+          to:landlord.email,subject:"Vendor responded — "+wo.title,
+          html:vendorQuoteReceivedEmail({
+            landlordName:escapeText(landlord.name||""),vendorName:escapeText(vendor.name),issueTitle:escapeText(wo.title),
+            propertyAddress:escapeText(wo.propertyAddress||""),proposedDate:escapeText(input.proposedDate||""),
+            proposedTimeSlot:escapeText(input.proposedTimeSlot||""), quoteDollars:(input.quoteCents||0)/100,
+            vendorNotes:escapeText(input.notes||""), approveUrl:dashboardUrl,dashboardUrl,
+          }),
+        }).catch(()=>false);
       }
 
-      // Escalate on decline: if the favorite / round-robin vendor turns the job
-      // down and nobody else is still in play, automatically fan the request out
-      // to every other active vendor with an email so the job doesn't stall.
-      if (input.action === "decline") {
-        const dr = await getDispatchById(input.dispatchId);
-        if (dr) {
-          const wo = await getWorkOrderById(dr.workOrderId, dr.landlordUserId);
-          // Only escalate while the work order is still unassigned.
-          if (wo && (wo.status === "open" || wo.status === "dispatched")) {
-            const allDispatches = await getDispatchsByWorkOrder(dr.workOrderId);
-            const stillInPlay = allDispatches.filter(d => d.status === "sent" || d.status === "viewed" || d.status === "accepted");
-            if (stillInPlay.length === 0) {
-              const alreadyTried = new Set(allDispatches.map(d => d.vendorId));
-              const allVendors = await getVendors(dr.landlordUserId);
-              const remaining = allVendors.filter(v => v.email && v.isActive && !alreadyTried.has(v.id));
-              if (remaining.length > 0) {
-                const APP_URL_ESC = process.env.VITE_APP_URL ?? "https://keycove.net";
-                let woPhotos: string[] = [];
-                try { woPhotos = wo.photos ? JSON.parse(wo.photos) : []; } catch { /* ignore */ }
-                const isEmergency = wo.priority === "emergency";
-
-                await updateWorkOrder(dr.workOrderId, dr.landlordUserId, {
-                  status: "dispatched",
-                  dispatchedAt: new Date(),
-                  dispatchReason: "all_vendors",
-                });
-
-                for (const v of remaining) {
-                  const newDispatchId = await createVendorDispatchRequest({
-                    workOrderId: dr.workOrderId,
-                    vendorId: v.id,
-                    landlordUserId: dr.landlordUserId,
-                    status: "sent",
-                    sentAt: new Date(),
-                  });
-                  sendEmail({
-                    to: v.email!,
-                    subject: `${isEmergency ? "🚨 EMERGENCY — " : ""}Work Request: ${wo.title} — ${wo.propertyAddress ?? ""}`,
-                    html: vendorDispatchRequestEmail({
-                      vendorName: v.name,
-                      propertyAddress: wo.propertyAddress ?? "",
-                      issueTitle: wo.title,
-                      description: wo.description ?? "",
-                      priority: (wo.priority as any) ?? "medium",
-                      photos: woPhotos,
-                      responseUrl: `${APP_URL_ESC}/vendor/respond/${newDispatchId}`,
-                      isEmergency,
-                    }),
-                  }).catch(() => {});
-                }
-
-                // Let the landlord know we escalated on their behalf.
-                const landlord = await getUserById(dr.landlordUserId);
-                if (landlord?.email) {
-                  sendEmail({
-                    to: landlord.email,
-                    subject: `↪️ Vendor declined — escalated to ${remaining.length} more vendor(s): ${wo.title}`,
-                    html: `<p>Hi ${landlord.name ?? ""},</p><p>Your assigned vendor declined the request "<b>${wo.title}</b>" at ${wo.propertyAddress ?? ""}. We've automatically sent it to <b>${remaining.length}</b> more active vendor(s) so it keeps moving.</p><p><a href="${APP_URL_ESC}/work-orders">View in Work Orders →</a></p>`,
-                  }).catch(() => {});
-                }
-              }
-            }
-          }
+      if (input.action==="decline") {
+        const {wo,dr}=verified;
+        const bids=await getDispatchsByWorkOrder(wo.id);
+        if (!bids.some(b=>["sent","viewed","accepted"].includes(b.status))) {
+          // Only auto-escalate tenant requests already configured for rotation.
+          const remaining=wo.dispatchReason==="favorite" || wo.dispatchReason==="round_robin"
+            ? (await getVendors(dr.landlordUserId)).filter(v=>availableVendor(v) && !bids.some(b=>b.vendorId===v.id)) : [];
+          const {dispatched}=await requestBids(wo,remaining,"all_vendors");
+          if(!dispatched) await updateWorkOrder(wo.id,wo.userId,{status:"open",dispatchedAt:null});
+          const landlord=await getUserById(wo.userId);
+          if(landlord?.email) await sendEmail({
+            to:landlord.email,subject:"Vendor declined — "+wo.title,
+            html:"<p>"+escapeText(wo.title)+"</p><p>"+(dispatched
+              ? "Additional vendor emails accepted for delivery: "+dispatched
+              : "No other vendors are pending. Open Repairs to select another vendor.")+"</p>",
+          }).catch(()=>false);
         }
       }
-
-      return { success: true };
+      return {success:true};
+    }),
+    approveVendor: protectedProcedure.input(z.object({dispatchId:z.number().int().positive()})).mutation(async({ctx,input})=>{
+      if ((await getUserSubscription(ctx.user.id))?.tier !== "paid") throw new TRPCError({code:"FORBIDDEN"});
+      const dr=await getDispatchById(input.dispatchId);
+      if(!dr || dr.landlordUserId!==ctx.user.id) throw new TRPCError({code:"NOT_FOUND"});
+      const {wo,vendor}=await recipient(dr,ctx.user.id);
+      if(!await approveWorkOrderBid(dr, vendor)) throw new TRPCError({code:"CONFLICT",message:"This bid is no longer available."});
+      const notified=await sendRequest(wo,vendor,{...dr,landlordApproved:1}).catch(()=>false);
+      return {success:true, notified};
     }),
 
-    // ── Landlord approves a vendor's bid ──────────────────────────────────────
-    approveVendor: protectedProcedure.input(z.object({
-      dispatchId: z.number(),
-    })).mutation(async ({ ctx, input }) => {
-      const sub = await getUserSubscription(ctx.user.id);
-      if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN" });
-
-      await updateVendorDispatchRequest(input.dispatchId, {
-        landlordApproved: 1,
-        approvedAt: new Date(),
-      });
-
-      // Decline all other bids on this work order
-      const { getDb } = await import("./db");
-      const db = await getDb();
-      if (db) {
-        const { vendorDispatchRequests } = await import("../drizzle/schema");
-        const { eq, and, ne } = await import("drizzle-orm");
-        const rows = await db.select().from(vendorDispatchRequests).where(eq(vendorDispatchRequests.id, input.dispatchId)).limit(1);
-        const dr = rows[0];
-        if (dr) {
-          await db.update(vendorDispatchRequests)
-            .set({ status: "declined" } as any)
-            .where(and(eq(vendorDispatchRequests.workOrderId, dr.workOrderId), ne(vendorDispatchRequests.id, input.dispatchId)));
-          // Mark work order as vendor_confirmed
-          await updateWorkOrder(dr.workOrderId, ctx.user.id, { status: "vendor_confirmed", vendorConfirmedAt: new Date() });
-        }
-      }
-
-      return { success: true };
-    }),
-
-    // ── Mark work order complete + pay vendor via Stripe ─────────────────────
     // ── Vendor submits inspection report (photos + observations + quote) ─────
     // After accepting a dispatch, the vendor visits the site, takes photos,
     // and reports back. This precedes any work or invoice.
     submitInspection: publicProcedure.input(z.object({
-      dispatchId: z.number(),
-      photos: z.array(z.string().url()).max(20),
+      ...dispatchAccess,
+      photos: z.array(z.string().url().regex(/^https?:\/\//)).max(20),
       notes: z.string().max(2000).optional(),
       revisedQuoteCents: z.number().int().nonnegative().optional(),
     })).mutation(async ({ input }) => {
-      const dr = await getDispatchById(input.dispatchId);
-      if (!dr) throw new TRPCError({ code: "NOT_FOUND" });
+      const {dr}=await verifyVendor(input);
+      if (!dr.landlordApproved || dr.status!=="accepted" || dr.completedAt || dr.inspectedAt) throw new TRPCError({code:"PRECONDITION_FAILED"});
       await updateVendorDispatchRequest(input.dispatchId, {
         inspectionPhotos: JSON.stringify(input.photos),
         inspectionNotes: input.notes,
@@ -2694,8 +2512,8 @@ export const appRouter = router({
           subject: `🔍 Inspection complete — ${wo.title}`,
           html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
             <h2 style="color:#1B2B5E">Inspection Report Submitted</h2>
-            <p>The contractor has inspected <strong>${wo.title}</strong> at ${wo.propertyAddress ?? ""}.</p>
-            ${input.notes ? `<p><strong>Notes:</strong> ${input.notes}</p>` : ""}
+            <p>The contractor has inspected <strong>${escapeText(wo.title)}</strong> at ${escapeText(wo.propertyAddress ?? "")}.</p>
+            ${input.notes ? `<p><strong>Notes:</strong> ${escapeText(input.notes)}</p>` : ""}
             ${input.revisedQuoteCents ? `<p><strong>Revised quote:</strong> $${(input.revisedQuoteCents / 100).toFixed(2)}</p>` : ""}
             <p style="margin-top:16px"><a href="${APP_URL}/work-orders" style="background:#1B2B5E;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none">Review Inspection</a></p>
           </div>`,
@@ -2707,14 +2525,14 @@ export const appRouter = router({
     // ── Vendor marks work complete (final photos + invoice) ───────────────
     // Gates the payVendor step — landlord must approveCompletion before payment.
     markComplete: publicProcedure.input(z.object({
-      dispatchId: z.number(),
-      photos: z.array(z.string().url()).min(1).max(20),
-      invoiceUrl: z.string().url(),
+      ...dispatchAccess,
+      photos: z.array(z.string().url().regex(/^https?:\/\//)).min(1).max(20),
+      invoiceUrl: z.string().url().regex(/^https?:\/\//),
       invoiceAmountCents: z.number().int().positive(),
       notes: z.string().max(2000).optional(),
     })).mutation(async ({ input }) => {
-      const dr = await getDispatchById(input.dispatchId);
-      if (!dr) throw new TRPCError({ code: "NOT_FOUND" });
+      const {dr}=await verifyVendor(input);
+      if (!dr.landlordApproved || dr.status!=="accepted" || dr.completedAt || !dr.inspectedAt) throw new TRPCError({code:"PRECONDITION_FAILED"});
       await updateVendorDispatchRequest(input.dispatchId, {
         completionPhotos: JSON.stringify(input.photos),
         invoiceUrl: input.invoiceUrl,
@@ -2728,13 +2546,13 @@ export const appRouter = router({
         const APP_URL = process.env.VITE_APP_URL ?? "https://keycove.net";
         sendEmail({
           to: landlord.email,
-          subject: `✅ Work complete — review & approve ${wo.title}`,
+          subject: `✅ Work complete — review and approve ${wo.title}`,
           html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
             <h2 style="color:#1B2B5E">Work Complete — Approval Required</h2>
-            <p>The contractor has completed <strong>${wo.title}</strong> at ${wo.propertyAddress ?? ""}.</p>
+            <p>The contractor has completed <strong>${escapeText(wo.title)}</strong> at ${escapeText(wo.propertyAddress ?? "")}.</p>
             <p><strong>Invoice amount:</strong> $${(input.invoiceAmountCents / 100).toFixed(2)}</p>
-            ${input.notes ? `<p><strong>Notes:</strong> ${input.notes}</p>` : ""}
-            <p>Review the completion photos and invoice, then approve to release payment.</p>
+            ${input.notes ? `<p><strong>Notes:</strong> ${escapeText(input.notes)}</p>` : ""}
+            <p>Review the completion photos and invoice, then approve completion.</p>
             <p style="margin-top:16px"><a href="${APP_URL}/work-orders" style="background:#00C896;color:#0a2a1f;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Review & Approve</a></p>
           </div>`,
         }).catch(() => {});
@@ -2748,7 +2566,9 @@ export const appRouter = router({
     })).mutation(async ({ ctx, input }) => {
       const dr = await getDispatchById(input.dispatchId);
       if (!dr || dr.landlordUserId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND" });
-      if (!dr.completedAt) {
+      if ((await getUserSubscription(ctx.user.id))?.tier !== "paid") throw new TRPCError({code:"FORBIDDEN"});
+      const {wo}=await recipient(dr,ctx.user.id);
+      if (!dr.completedAt || !dr.landlordApproved || dr.status!=="accepted" || wo.status!=="in_progress") {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Contractor has not marked work complete yet." });
       }
       await updateVendorDispatchRequest(input.dispatchId, {
@@ -2758,79 +2578,14 @@ export const appRouter = router({
       return { success: true };
     }),
 
+    // A PaymentIntent for the landlord account is not a payout to a vendor.
+    // Reject legacy clients until there is a verified contractor payout destination.
     payVendor: protectedProcedure.input(z.object({
-      dispatchId: z.number(),
-      amountCents: z.number().positive(),
-    })).mutation(async ({ ctx, input }) => {
-      const sub = await getUserSubscription(ctx.user.id);
-      if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN" });
-
-      // Gate payment on completion approval — enforces bid → approve → inspect
-      // → complete → approve completion → pay audit trail.
-      const drGate = await getDispatchById(input.dispatchId);
-      if (!drGate || drGate.landlordUserId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
-      if (!drGate.landlordApprovedCompletion) {
-        throw new TRPCError({
-          code: "PRECONDITION_FAILED",
-          message: "Approve the completion (review photos + invoice) before releasing payment.",
-        });
-      }
-
-      const { getDb } = await import("./db");
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-
-      const { vendorDispatchRequests } = await import("../drizzle/schema");
-      const { eq } = await import("drizzle-orm");
-      const rows = await db.select().from(vendorDispatchRequests).where(eq(vendorDispatchRequests.id, input.dispatchId)).limit(1);
-      const dr = rows[0];
-      if (!dr || dr.landlordUserId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
-
-      const stripe = getStripe();
-      if (!stripe || !sub.stripeConnectAccountId) {
-        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Stripe not configured." });
-      }
-
-      // Find vendor email for notification
-      const allVendors = await getVendors(ctx.user.id);
-      const vendor = allVendors.find(v => v.id === dr.vendorId);
-      const wo = await getWorkOrderById(dr.workOrderId, dr.landlordUserId);
-
-      // Create a Stripe PaymentIntent charged to the landlord's connected account
-      const paymentIntent = await stripe.paymentIntents.create({
-        amount: input.amountCents,
-        currency: "usd",
-        description: `Vendor payment: ${wo?.title ?? "Work order"} — ${wo?.propertyAddress ?? ""}`,
-        metadata: { dispatchId: String(input.dispatchId), workOrderId: String(dr.workOrderId), vendorId: String(dr.vendorId) },
-      }, { stripeAccount: sub.stripeConnectAccountId });
-
-      await updateVendorDispatchRequest(input.dispatchId, {
-        paymentStatus: "paid",
-        stripePaymentIntentId: paymentIntent.id,
-        paidAt: new Date(),
-      });
-
-      // Mark work order resolved
-      if (wo) await updateWorkOrder(wo.id, ctx.user.id, { status: "resolved", resolvedAt: new Date(), actualCost: input.amountCents });
-
-      // Notify landlord summary + vendor if email on file
-      const landlord = await getUserByOpenId(ctx.user.openId);
-      if (landlord?.email && wo) {
-        sendEmail({
-          to: landlord.email,
-          subject: `💰 Vendor Paid — ${wo.title}`,
-          html: vendorJobCompleteEmail({
-            landlordName: landlord.name ?? "",
-            vendorName: vendor?.name ?? "Vendor",
-            issueTitle: wo.title,
-            propertyAddress: wo.propertyAddress ?? "",
-            finalAmountDollars: input.amountCents / 100,
-            paymentUrl: `${process.env.VITE_APP_URL ?? "https://keycove.net"}/work-orders`,
-          }),
-        }).catch(() => {});
-      }
-
-      return { success: true, paymentIntentId: paymentIntent.id };
+      dispatchId:z.number().int().positive(), amountCents:z.number().int().positive(),
+    })).mutation(async ({ctx,input})=>{
+      const dr=await getDispatchById(input.dispatchId);
+      if(!dr || dr.landlordUserId!==ctx.user.id) throw new TRPCError({code:"NOT_FOUND"});
+      throw new TRPCError({code:"PRECONDITION_FAILED",message:"Vendor payouts are unavailable. No money was moved."});
     }),
   }),
 

@@ -46,7 +46,7 @@ const BID_STATUS_COLORS: Record<string, string> = {
 const CATEGORIES = [
   "plumbing", "electrical", "hvac", "appliance",
   "structural", "pest_control", "cleaning", "landscaping", "other"
-];
+] as const;
 
 function formatDollars(cents: number) {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0 })}`;
@@ -56,15 +56,13 @@ export default function WorkOrders() {
   const { user, isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
   const [createOpen, setCreateOpen] = useState(false);
-  const [roundRobin, setRoundRobin] = useState(false);
+  const settings = trpc.marketplace.getMySubscription.useQuery(undefined,{enabled:isAuthenticated});
+  const roundRobin = settings.data?.roundRobinEnabled === 1;
   const [findVendorOpen, setFindVendorOpen] = useState(false);
-  const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [openedOrder, setSelectedOrder] = useState<any>(null);
   const [findVendorData, setFindVendorData] = useState({ trade: "", city: "", state: "" });
   const [aiOutreach, setAiOutreach] = useState("");
   const [foundVendors, setFoundVendors] = useState<Array<{ name: string; phone: string; address: string; rating?: number; website?: string }>>([]);
-  const [payAmount, setPayAmount] = useState("");
-  const [payDispatchId, setPayDispatchId] = useState<number | null>(null);
-
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -81,6 +79,7 @@ export default function WorkOrders() {
     enabled: isAuthenticated,
     retry: false,
   });
+  const selectedOrder = workOrders?.find(o=>o.id===openedOrder?.id) ?? openedOrder;
   const focus=useRef(Number(new URLSearchParams(window.location.search).get("focus")));
   useEffect(()=>{
     if(!focus.current||!workOrders)return;
@@ -102,8 +101,9 @@ export default function WorkOrders() {
   );
 
   const createMutation = trpc.workOrders.create.useMutation({
-    onSuccess: (data) => {
-      toast.success("Work order created", {
+    onSuccess: (data, input) => {
+      if(input.vendorId && !data.dispatched) toast.warning("Work order saved. Vendor email failed. Open the order and choose Resend link.");
+      else toast.success("Work order created", {
         description: data.aiSummary ? `AI: ${data.aiSummary.slice(0, 80)}...` : "Work order submitted.",
       });
       setCreateOpen(false);
@@ -122,10 +122,7 @@ export default function WorkOrders() {
     onSuccess: (data) => {
       setAiOutreach(data.outreachEmail);
       setFoundVendors(data.vendors ?? []);
-      const vendorCount = data.vendors?.length ?? 0;
-      toast.success(vendorCount > 0
-        ? `Found ${vendorCount} local contractor${vendorCount === 1 ? "" : "s"} — check your email for details`
-        : "AI outreach email drafted — check your email");
+      toast.info(`${data.vendors.length} contractors found. ${data.emailed ? "Research email accepted for delivery." : "Research email unavailable."} No vendor contacted.`);
       refetch();
     },
     onError: (e) => toast.error(e.message),
@@ -133,7 +130,8 @@ export default function WorkOrders() {
 
   const dispatchAllMutation = trpc.workOrders.dispatchToAll.useMutation({
     onSuccess: (data) => {
-      toast.success(`Dispatched to ${data.dispatched} vendor${data.dispatched === 1 ? "" : "s"}`);
+      if(data.failed) toast.warning(`${data.dispatched} accepted for delivery, ${data.failed} failed. Use Resend link to retry.`);
+      else toast.success(`${data.dispatched} vendor emails accepted for delivery.`);
       refetch();
       refetchBids();
     },
@@ -141,8 +139,9 @@ export default function WorkOrders() {
   });
 
   const approveVendorMutation = trpc.workOrders.approveVendor.useMutation({
-    onSuccess: () => {
-      toast.success("Vendor approved! Others have been notified.");
+    onSuccess: (data) => {
+      if(data.notified) toast.success("Vendor approved. Approval email accepted for delivery.");
+      else toast.warning("Approved. Vendor email failed. Use Resend link.");
       refetch();
       refetchBids();
     },
@@ -151,7 +150,7 @@ export default function WorkOrders() {
 
   const setRoundRobinMutation = trpc.marketplace.setRoundRobin.useMutation({
     onSuccess: (_, vars) => {
-      setRoundRobin(vars.enabled);
+      void settings.refetch();
       toast.success(vars.enabled ? "Round Robin enabled — vendors rotated one at a time" : "Round Robin off — all vendors notified at once");
     },
     onError: (e: any) => toast.error(e.message),
@@ -159,22 +158,21 @@ export default function WorkOrders() {
 
   const approveCompletionMutation = trpc.workOrders.approveCompletion.useMutation({
     onSuccess: () => {
-      toast.success("Completion approved. You can now release payment.");
+      toast.success("Completion approved. Arrange payment directly with the vendor.");
       refetch();
       refetchBids();
     },
     onError: (e) => toast.error(e.message),
   });
 
-  const payVendorMutation = trpc.workOrders.payVendor.useMutation({
-    onSuccess: () => {
-      toast.success("Payment processed! Work order resolved.");
-      setPayDispatchId(null);
-      setPayAmount("");
+  const resendMutation = trpc.workOrders.resend.useMutation({
+    onSuccess: data => {
+      if(data.accepted) toast.success("Vendor link accepted for delivery.");
+      else toast.error("Vendor email failed. Check their address and retry.");
       refetch();
       refetchBids();
     },
-    onError: (e) => toast.error(e.message),
+    onError: e => toast.error(e.message),
   });
 
   if (!isAuthenticated) {
@@ -196,6 +194,9 @@ export default function WorkOrders() {
   const dispatched = workOrders?.filter(w => w.status === "dispatched" || w.status === "vendor_confirmed" || w.status === "in_progress").length ?? 0;
   const resolved = workOrders?.filter(w => w.status === "resolved").length ?? 0;
 
+  const eligible = (vendors ?? []).filter(v=>v.isActive && v.email);
+  const newRecipients = eligible.filter(v=>!bids?.some(b=>b.vendorId===v.id && b.status!=="no_response"));
+  const closed = ["resolved","cancelled"].includes(selectedOrder?.status);
   const acceptedBid = bids?.find(b => b.landlordApproved === 1);
 
   return (
@@ -214,6 +215,7 @@ export default function WorkOrders() {
             {/* Round Robin Toggle */}
             {vendors && vendors.length > 1 && (
               <button
+                disabled={!settings.data || setRoundRobinMutation.isPending}
                 onClick={() => setRoundRobinMutation.mutate({ enabled: !roundRobin })}
                 className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-all ${
                   roundRobin
@@ -242,7 +244,7 @@ export default function WorkOrders() {
               <div className="space-y-4 mt-2">
                 <p className="text-sm text-gray-500 bg-green-50 border border-green-200 rounded-lg p-3">
                   <Bot className="w-4 h-4 inline mr-1 text-[#1B4332]" />
-                  AI confirms receipt and summarizes the issue. Use "Dispatch to All" to send to every vendor in your list at once.
+                  Choose one vendor to send a quote request when you save. Leave the vendor blank to save without contacting anyone.
                 </p>
                 <div>
                   <Label>Issue Title *</Label>
@@ -296,11 +298,11 @@ export default function WorkOrders() {
                 {vendors && vendors.length > 0 && (
                   <div>
                     <Label>Assign Single Vendor (optional)</Label>
-                    <Select value={form.vendorId?.toString() ?? ""} onValueChange={v => setForm(f => ({ ...f, vendorId: v ? parseInt(v) : undefined }))}>
+                    <Select value={form.vendorId?.toString() ?? "none"} onValueChange={v => setForm(f => ({ ...f, vendorId: v !== "none" ? parseInt(v) : undefined }))}>
                       <SelectTrigger><SelectValue placeholder="Or use Dispatch to All below" /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">No vendor — dispatch to all after creating</SelectItem>
-                        {vendors.map(v => (
+                        <SelectItem value="none">No vendor yet</SelectItem>
+                        {eligible.map(v => (
                           <SelectItem key={v.id} value={v.id.toString()}>{v.name} — {v.trade ?? "General"}</SelectItem>
                         ))}
                       </SelectContent>
@@ -309,8 +311,8 @@ export default function WorkOrders() {
                 )}
                 <Button
                   className="w-full bg-[#1B4332] hover:bg-[#2D6A4F] text-white"
-                  onClick={() => createMutation.mutate(form)}
-                  disabled={!form.title || createMutation.isPending}
+                  onClick={() => createMutation.mutate({ ...form, category: form.category as typeof CATEGORIES[number] })}
+                  disabled={!form.title.trim() || createMutation.isPending}
                 >
                   {createMutation.isPending ? "Creating & notifying..." : "Create Work Order"}
                 </Button>
@@ -366,7 +368,7 @@ export default function WorkOrders() {
         ) : (
           <div className="space-y-3">
             {workOrders.map(order => (
-              <Card key={order.id} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => { setSelectedOrder(order); setAiOutreach(""); }}>
+              <Card key={order.id} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => { setSelectedOrder(order); setFoundVendors([]); setAiOutreach(""); }}>
                 <CardContent className="py-4 px-5">
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
@@ -393,7 +395,7 @@ export default function WorkOrders() {
                       )}
                       {order.vendorName && (
                         <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
-                          <Truck className="w-3 h-3" /> Assigned to {order.vendorName}
+                          <Truck className="w-3 h-3" /> Vendor · {order.vendorName}
                         </p>
                       )}
                     </div>
@@ -412,7 +414,7 @@ export default function WorkOrders() {
 
         {/* Work Order Detail Dialog */}
         {selectedOrder && (
-          <Dialog open={!!selectedOrder} onOpenChange={() => { setSelectedOrder(null); setAiOutreach(""); setPayDispatchId(null); setPayAmount(""); }}>
+          <Dialog open={!!selectedOrder} onOpenChange={() => { setSelectedOrder(null); setAiOutreach("");  }}>
             <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
@@ -494,7 +496,7 @@ export default function WorkOrders() {
                 {selectedOrder.vendorName && !bids?.length && (
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                     <p className="text-sm font-medium text-blue-800 mb-1 flex items-center gap-1">
-                      <Truck className="w-4 h-4" /> Assigned Vendor
+                      <Truck className="w-4 h-4" /> Selected vendor
                     </p>
                     <p className="text-sm font-semibold">{selectedOrder.vendorName}</p>
                     {selectedOrder.vendorEmail && (
@@ -520,12 +522,12 @@ export default function WorkOrders() {
                     <div className="space-y-2">
                       {bids.map(bid => (
                         <div key={bid.id} className={`border rounded-lg p-3 ${bid.landlordApproved ? "border-green-300 bg-green-50" : "border-gray-200 bg-white"}`}>
-                          <div className="flex items-start justify-between">
+                          <div className="flex flex-col sm:flex-row gap-2 items-start justify-between">
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="text-sm font-semibold">{bid.vendorName}</span>
                                 <span className={`text-xs px-1.5 py-0.5 rounded-full ${BID_STATUS_COLORS[bid.status]}`}>
-                                  {bid.status}
+                                  {bid.status==="no_response" ? "Email unconfirmed" : bid.status}
                                 </span>
                                 {bid.landlordApproved === 1 && (
                                   <span className="text-xs px-1.5 py-0.5 rounded-full bg-green-100 text-green-800 font-semibold">✓ Approved</span>
@@ -600,7 +602,12 @@ export default function WorkOrders() {
                               })()}
                             </div>
                             <div className="flex gap-2 ml-3 shrink-0">
-                              {bid.status === "accepted" && !bid.landlordApproved && (
+                              {!closed && !bid.completedAt && bid.status!=="declined" && bid.vendorEmail && (!acceptedBid || bid.landlordApproved===1) && (
+                                <Button size="sm" variant="outline" disabled={resendMutation.isPending} onClick={()=>resendMutation.mutate({dispatchId:bid.id})}>
+                                  Resend link
+                                </Button>
+                              )}
+                              {!closed && bid.status === "accepted" && !bid.landlordApproved && (
                                 <Button
                                   size="sm"
                                   className="bg-green-600 hover:bg-green-700 text-white gap-1 text-xs"
@@ -615,7 +622,7 @@ export default function WorkOrders() {
                                   {bid.inspectedAt ? "Awaiting completion" : "Awaiting inspection"}
                                 </span>
                               )}
-                              {bid.landlordApproved === 1 && bid.completedAt && !bid.landlordApprovedCompletion && bid.paymentStatus !== "paid" && (
+                              {!closed && bid.landlordApproved === 1 && bid.completedAt && !bid.landlordApprovedCompletion && bid.paymentStatus !== "paid" && (
                                 <Button
                                   size="sm"
                                   className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1 text-xs"
@@ -626,43 +633,7 @@ export default function WorkOrders() {
                                 </Button>
                               )}
                               {bid.landlordApproved === 1 && bid.landlordApprovedCompletion === 1 && bid.paymentStatus !== "paid" && (
-                                payDispatchId === bid.id ? (
-                                  <div className="flex items-center gap-1">
-                                    <Input
-                                      className="w-24 h-8 text-xs"
-                                      placeholder="$0.00"
-                                      value={payAmount}
-                                      onChange={e => setPayAmount(e.target.value)}
-                                    />
-                                    <Button
-                                      size="sm"
-                                      className="bg-[#1B2B5E] text-white gap-1 text-xs h-8"
-                                      onClick={() => {
-                                        const cents = Math.round(parseFloat(payAmount) * 100);
-                                        if (isNaN(cents) || cents <= 0) return toast.error("Enter a valid amount");
-                                        payVendorMutation.mutate({ dispatchId: bid.id, amountCents: cents });
-                                      }}
-                                      disabled={payVendorMutation.isPending}
-                                    >
-                                      <DollarSign className="w-3 h-3" />
-                                      {payVendorMutation.isPending ? "..." : "Pay"}
-                                    </Button>
-                                    <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => setPayDispatchId(null)}>
-                                      <XCircle className="w-3 h-3" />
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  <Button
-                                    size="sm"
-                                    className="bg-[#1B2B5E] hover:bg-[#2D3F7C] text-white gap-1 text-xs"
-                                    onClick={() => {
-                                      setPayDispatchId(bid.id);
-                                      setPayAmount(bid.vendorQuoteCents ? (bid.vendorQuoteCents / 100).toFixed(2) : "");
-                                    }}
-                                  >
-                                    <DollarSign className="w-3 h-3" /> Pay Vendor
-                                  </Button>
-                                )
+                                <p className="text-xs text-slate-700">Completion approved. Arrange payment directly with the contractor. Keycove has not sent funds.</p>
                               )}
                               {bid.paymentStatus === "paid" && (
                                 <span className="text-xs font-semibold text-green-700 bg-green-100 px-2 py-1 rounded-full">✓ Paid</span>
@@ -676,13 +647,13 @@ export default function WorkOrders() {
                 )}
 
                 {/* ── Dispatch to All Vendors ───────────────────────────────── */}
-                {vendors && vendors.length > 0 && selectedOrder.status !== "resolved" && (
+                {newRecipients.length > 0 && !acceptedBid && bids && ["open","dispatched"].includes(selectedOrder.status) && (
                   <div className="border border-dashed border-[#1B4332] rounded-lg p-4 bg-green-50/50">
                     <p className="text-sm font-medium text-[#1B4332] mb-1 flex items-center gap-1">
                       <Send className="w-4 h-4" /> Dispatch to All Vendors
                     </p>
                     <p className="text-xs text-gray-500 mb-3">
-                      Send this work order to all {vendors.length} vendor{vendors.length === 1 ? "" : "s"} in your list at once.
+                      Request quotes from {newRecipients.length} active vendor{newRecipients.length===1 ? "" : "s"} with email who have no confirmed request.
                       They'll each see the photos/details and respond with their available time slot and quote.
                     </p>
                     <Button
@@ -692,7 +663,7 @@ export default function WorkOrders() {
                       disabled={dispatchAllMutation.isPending}
                     >
                       <Send className="w-3 h-3" />
-                      {dispatchAllMutation.isPending ? "Dispatching..." : `Dispatch to All ${vendors.length} Vendor${vendors.length === 1 ? "" : "s"}`}
+                      {dispatchAllMutation.isPending ? "Dispatching..." : `Dispatch to All ${newRecipients.length} Vendor${newRecipients.length === 1 ? "" : "s"}`}
                     </Button>
                   </div>
                 )}
@@ -701,16 +672,14 @@ export default function WorkOrders() {
                 <div>
                   <Label className="text-sm font-medium text-gray-700">Update Status</Label>
                   <div className="flex gap-2 mt-1 flex-wrap">
-                    {["open", "dispatched", "vendor_confirmed", "in_progress", "resolved", "cancelled"].map(s => (
+                    {(["open", "in_progress", "resolved", "cancelled"] as const).map(s => (
                       <Button
                         key={s}
                         size="sm"
                         variant={selectedOrder.status === s ? "default" : "outline"}
                         className={selectedOrder.status === s ? "bg-[#1B4332] text-white text-xs" : "text-xs"}
-                        onClick={() => {
-                          updateMutation.mutate({ id: selectedOrder.id, status: s });
-                          setSelectedOrder({ ...selectedOrder, status: s });
-                        }}
+                        disabled={updateMutation.isPending || selectedOrder.status===s}
+                        onClick={() => updateMutation.mutate({id:selectedOrder.id,status:s})}
                       >
                         {s.replace(/_/g, " ")}
                       </Button>
@@ -719,7 +688,7 @@ export default function WorkOrders() {
                 </div>
 
                 {/* Find Vendor with Google Places + AI when no vendor is on file */}
-                {!selectedOrder.vendorName && (!bids || bids.length === 0) && (
+                {!closed && !selectedOrder.vendorName && (!bids || bids.length === 0) && (
                   <div className="border border-dashed border-gray-300 rounded-lg p-4">
                     <p className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-1">
                       <Search className="w-4 h-4 text-[#1B4332]" /> Find local contractor — Google search + AI outreach
@@ -742,7 +711,7 @@ export default function WorkOrders() {
                     {/* Google Places results */}
                     {foundVendors.length > 0 && (
                       <div className="mt-3 space-y-2">
-                        <p className="text-xs font-semibold text-gray-700">Local contractors found — details emailed to you:</p>
+                        <p className="text-xs font-semibold text-gray-700">Local contractors</p>
                         {foundVendors.map((v, i) => (
                           <div key={i} className="bg-white border border-gray-200 rounded-lg p-3 flex items-start justify-between gap-3">
                             <div className="flex-1 min-w-0">
@@ -768,7 +737,7 @@ export default function WorkOrders() {
                     {/* AI outreach email */}
                     {aiOutreach && (
                       <div className="mt-3 bg-gray-50 border rounded-lg p-3">
-                        <p className="text-xs font-medium text-gray-600 mb-1">AI-Drafted Outreach Email (also sent to your inbox):</p>
+                        <p className="text-xs font-medium text-gray-600 mb-1">Outreach draft</p>
                         <pre className="text-xs text-gray-700 whitespace-pre-wrap font-sans">{aiOutreach}</pre>
                       </div>
                     )}

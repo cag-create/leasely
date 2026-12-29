@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -98,18 +99,23 @@ function StatusScreen({ icon, title, body }: { icon: React.ReactNode; title: str
   );
 }
 
+const accessToken = () => new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
+
 export default function VendorRespond() {
   const { id } = useParams<{ id: string }>();
   const dispatchId = id ? parseInt(id) : null;
 
   const utils = trpc.useUtils();
-  const stateQuery = (trpc as any).workOrders.getDispatchPublic.useQuery(
-    { dispatchId: dispatchId ?? 0 },
-    { enabled: !!dispatchId && Number.isFinite(dispatchId) },
-  );
+  const token = accessToken();
+  const stateQuery = useQuery({
+    queryKey:["contractor", dispatchId,token],
+    queryFn:()=>utils.client.workOrders.getDispatchPublic.mutate({dispatchId:dispatchId!,token}),
+    enabled:!!dispatchId && !!token,
+    retry:false,
+  });
 
-  if (!dispatchId) {
-    return <StatusScreen icon={<XCircle className="w-8 h-8 text-red-500" />} title="Invalid request link" body="This URL is malformed." />;
+  if (!dispatchId || !token) {
+    return <StatusScreen icon={<XCircle className="w-8 h-8 text-red-500" />} title="New link required" body="Ask the owner to open Repairs, select your bid and click Resend link." />;
   }
 
   if (stateQuery.isLoading) {
@@ -125,7 +131,7 @@ export default function VendorRespond() {
   }
 
   const { stage, dispatch, workOrder } = stateQuery.data as {
-    stage: "respond" | "inspect" | "complete" | "awaiting_approval" | "paid" | "declined";
+    stage: "approved" | "quoted" | "respond" | "inspect" | "complete" | "awaiting_approval" | "paid" | "declined";
     dispatch: {
       id: number;
       vendorQuoteCents: number | null;
@@ -135,16 +141,19 @@ export default function VendorRespond() {
     workOrder: { title: string; description: string | null; propertyAddress: string | null } | null;
   };
 
-  const refetch = () => utils.workOrders.getDispatchPublic.invalidate({ dispatchId });
+  const refetch = () => void stateQuery.refetch();
+
+  if(stage==="approved") return <StatusScreen icon={<CheckCircle2 className="w-8 h-8 text-green-600" />} title="Completion approved" body="Contact the owner directly to arrange payment." />;
+  if(stage==="quoted") return <StatusScreen icon={<Clock className="w-8 h-8 text-amber-600" />} title="Quote submitted" body="Wait for approval before starting work. Reopen this link to check for updates." />;
 
   if (stage === "declined") {
-    return <StatusScreen icon={<XCircle className="w-8 h-8 text-gray-500" />} title="Declined" body="You've declined this job request. No further action needed." />;
+    return <StatusScreen icon={<XCircle className="w-8 h-8 text-gray-500" />} title="Declined" body="This request is closed. No further action needed." />;
   }
   if (stage === "paid") {
-    return <StatusScreen icon={<CheckCircle2 className="w-8 h-8 text-green-600" />} title="Paid!" body="Payment has been released to your account. Thanks for the work." />;
+    return <StatusScreen icon={<CheckCircle2 className="w-8 h-8 text-green-600" />} title="Paid!" body="Confirm receipt directly with the owner." />;
   }
   if (stage === "awaiting_approval") {
-    return <StatusScreen icon={<Clock className="w-8 h-8 text-amber-600" />} title="Awaiting landlord approval" body="Your completion report is in. The landlord will approve and release payment shortly." />;
+    return <StatusScreen icon={<Clock className="w-8 h-8 text-amber-600" />} title="Awaiting landlord approval" body="Your completion report is in. Contact the owner to confirm approval and payment arrangements." />;
   }
 
   if (stage === "respond") {
@@ -168,7 +177,7 @@ function RespondPanel({ dispatchId, workOrder, onDone }: {
 }) {
   const [form, setForm] = useState({ proposedDate: "", proposedTimeSlot: "", quoteDollars: "", notes: "" });
   const respondMutation = trpc.workOrders.vendorRespond.useMutation({
-    onSuccess: () => { toast.success("Sent — the landlord will review your quote."); onDone(); },
+    onSuccess: (_, input) => { toast.success(input.action==="decline"?"Request declined.":"Quote submitted for review."); onDone(); },
     onError: e => toast.error(e.message),
   });
 
@@ -255,7 +264,7 @@ function RespondPanel({ dispatchId, workOrder, onDone }: {
           onClick={() => {
             const cents = Math.round(parseFloat(form.quoteDollars) * 100);
             respondMutation.mutate({
-              dispatchId,
+              dispatchId, token:accessToken(),
               action: "accept",
               proposedDate: form.proposedDate,
               proposedTimeSlot: form.proposedTimeSlot,
@@ -270,7 +279,7 @@ function RespondPanel({ dispatchId, workOrder, onDone }: {
         <Button
           variant="outline"
           className="gap-2 text-red-600 border-red-200 hover:bg-red-50"
-          onClick={() => respondMutation.mutate({ dispatchId, action: "decline" })}
+          onClick={() => respondMutation.mutate({ dispatchId, token:accessToken(), action: "decline" })}
           disabled={respondMutation.isPending}
         >
           <XCircle className="w-4 h-4" /> Decline
@@ -294,7 +303,7 @@ function InspectPanel({ dispatchId, workOrder, initialQuoteCents, onDone }: {
 
   const uploadMut = (trpc as any).workOrders.vendorUpload.useMutation();
   const submitMut = (trpc as any).workOrders.submitInspection.useMutation({
-    onSuccess: () => { toast.success("Inspection submitted. The landlord has been notified."); onDone(); },
+    onSuccess: () => { toast.success("Inspection submitted for review."); onDone(); },
     onError: (e: any) => toast.error(e.message),
   });
 
@@ -307,7 +316,7 @@ function InspectPanel({ dispatchId, workOrder, initialQuoteCents, onDone }: {
         const f = files[i];
         const fileData = await readFileAsBase64(f);
         const fileName = f instanceof File ? f.name : `photo-${Date.now()}-${i}.jpg`;
-        const { url } = await uploadMut.mutateAsync({ dispatchId, fileName, fileType: f.type || "image/jpeg", fileData, kind: "inspection" });
+        const { url } = await uploadMut.mutateAsync({ dispatchId, token:accessToken(), fileName, fileType: f.type || "image/jpeg", fileData, kind: "inspection" });
         urls.push(url);
       }
       setPhotos(p => [...p, ...urls]);
@@ -378,7 +387,7 @@ function InspectPanel({ dispatchId, workOrder, initialQuoteCents, onDone }: {
         onClick={() => {
           const cents = revisedQuoteDollars ? Math.round(parseFloat(revisedQuoteDollars) * 100) : undefined;
           submitMut.mutate({
-            dispatchId,
+            dispatchId, token:accessToken(),
             photos,
             notes: notes || undefined,
             revisedQuoteCents: cents && !isNaN(cents) ? cents : undefined,
@@ -408,7 +417,7 @@ function CompletePanel({ dispatchId, workOrder, initialQuoteCents, onDone }: {
 
   const uploadMut = (trpc as any).workOrders.vendorUpload.useMutation();
   const submitMut = (trpc as any).workOrders.markComplete.useMutation({
-    onSuccess: () => { toast.success("Marked complete. Landlord will review + release payment."); onDone(); },
+    onSuccess: () => { toast.success("Completion report submitted for review."); onDone(); },
     onError: (e: any) => toast.error(e.message),
   });
 
@@ -421,7 +430,7 @@ function CompletePanel({ dispatchId, workOrder, initialQuoteCents, onDone }: {
         const f = files[i];
         const fileData = await readFileAsBase64(f);
         const fileName = f instanceof File ? f.name : `photo-${Date.now()}-${i}.jpg`;
-        const { url } = await uploadMut.mutateAsync({ dispatchId, fileName, fileType: f.type || "image/jpeg", fileData, kind: "completion" });
+        const { url } = await uploadMut.mutateAsync({ dispatchId, token:accessToken(), fileName, fileType: f.type || "image/jpeg", fileData, kind: "completion" });
         urls.push(url);
       }
       setPhotos(p => [...p, ...urls]);
@@ -444,7 +453,7 @@ function CompletePanel({ dispatchId, workOrder, initialQuoteCents, onDone }: {
     setUploadingInvoice(true);
     try {
       const fileData = await readFileAsBase64(f);
-      const { url } = await uploadMut.mutateAsync({ dispatchId, fileName: f.name, fileType: f.type, fileData, kind: "invoice" });
+      const { url } = await uploadMut.mutateAsync({ dispatchId, token:accessToken(), fileName: f.name, fileType: f.type, fileData, kind: "invoice" });
       setInvoiceUrl(url);
     } catch (err: any) {
       toast.error(err?.message ?? "Upload failed");
@@ -460,7 +469,7 @@ function CompletePanel({ dispatchId, workOrder, initialQuoteCents, onDone }: {
       subtitle={workOrder?.title ?? "Upload final photos + invoice."}
     >
       <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900">
-        Upload after-photos and your invoice. The landlord reviews + approves, then payment is released to your account via Keycove.
+        Upload after-photos and your invoice. The owner reviews completion and arranges payment directly with you.
       </div>
 
       <div>
@@ -521,7 +530,7 @@ function CompletePanel({ dispatchId, workOrder, initialQuoteCents, onDone }: {
           const cents = Math.round(parseFloat(invoiceDollars) * 100);
           if (isNaN(cents) || cents <= 0) { toast.error("Enter a valid invoice amount."); return; }
           submitMut.mutate({
-            dispatchId,
+            dispatchId, token:accessToken(),
             photos,
             invoiceUrl,
             invoiceAmountCents: cents,
