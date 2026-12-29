@@ -1,3 +1,4 @@
+import { REFERRAL_REWARD } from "@shared/referralReward";
 import { useState } from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -512,8 +513,8 @@ export default function Pricing() {
       <div className="py-10 px-4 bg-background border-t border-border">
         <div className="max-w-3xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 rounded-2xl bg-gradient-to-r from-[#4F46E5]/8 to-[#4F46E5]/8 border border-[#4F46E5]/15 px-8 py-6">
           <div className="text-center md:text-left">
-            <p className="text-foreground font-bold text-base">Refer landlords. Earn $50 one-time per signup.</p>
-            <p className="text-muted-foreground text-sm mt-1">No cap, no expiry. Earn a $50 one-time bonus for every landlord who signs up using your affiliate code and pays their first full month.</p>
+            <p className="text-foreground font-bold text-base">Refer landlords. Earn {REFERRAL_REWARD} one-time per signup.</p>
+            <p className="text-muted-foreground text-sm mt-1">No cap, no expiry. Earn a {REFERRAL_REWARD} one-time bonus for every landlord who signs up using your affiliate code and pays their first full month.</p>
           </div>
           <Link href="/affiliate/signup">
             <Button className="bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold gap-2 whitespace-nowrap shrink-0">

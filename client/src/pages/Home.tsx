@@ -1,3 +1,4 @@
+import { REFERRAL_REWARD } from "@shared/referralReward";
 import {canSellProHere} from "@/native/platform";
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
@@ -464,8 +465,8 @@ export default function Home() {
         <div className="container">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6 rounded-3xl bg-gradient-to-r from-indigo-50 to-violet-50 border border-indigo-100 px-8 py-7">
             <div className="text-center md:text-left">
-              <p className="text-gray-900 font-black text-xl">Refer landlords. Earn $50 per signup.</p>
-              <p className="text-gray-500 text-sm mt-1 max-w-2xl">Earn a $50 one-time bonus for every landlord who signs up with your code and pays their first month. No cap, no expiry.</p>
+              <p className="text-gray-900 font-black text-xl">Refer landlords. Earn {REFERRAL_REWARD} per signup.</p>
+              <p className="text-gray-500 text-sm mt-1 max-w-2xl">Earn a {REFERRAL_REWARD} one-time bonus for every landlord who signs up with your code and pays their first month. No cap, no expiry.</p>
             </div>
             <Link href="/affiliate/signup" className="shrink-0">
               <Button className="bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold gap-2 whitespace-nowrap h-11 px-6 shadow-sm">
@@ -958,7 +959,7 @@ export default function Home() {
               <div className="space-y-2">
                 {[
                   { label: "Affiliate Program", href: "/affiliate/signup" },
-                  { label: "Refer & Earn $50 per Signup", href: "/affiliate/signup" },
+                  { label: `Refer & Earn ${REFERRAL_REWARD} per Signup`, href: "/affiliate/signup" },
                   { label: "Creme Agent Network", href: "/agents" },
                   { label: "Affiliate Dashboard", href: "/affiliate/dashboard" },
                 ].map(l => (

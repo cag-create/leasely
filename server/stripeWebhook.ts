@@ -1,3 +1,4 @@
+import { REFERRAL_CENTS, REFERRAL_REWARD } from "../shared/referralReward";
 import {endProMembership} from "./proLifecycle";
 import {eventPath,standalone,accountEvent} from "./redrock";
 import {advanceMoveIn} from "./db";
@@ -326,15 +327,15 @@ async function creditAffiliateReferral(userId: number, stripeSessionId: string, 
             referredUserId: userId,
             stripeSessionId,
             status: "paid",
-            earningAmountCents: 5000,
+            earningAmountCents: REFERRAL_CENTS,
             convertedAt: new Date(),
             paidAt: new Date(),
           });
           await db
             .update(affiliates)
-            .set({ totalEarned: (aff.totalEarned ?? 0) + 5000 })
+            .set({ totalEarned: (aff.totalEarned ?? 0) + REFERRAL_CENTS })
             .where(eq(affiliates.id, aff.id));
-          console.log(`[Webhook] 💰 Affiliate ${referralCode} earned $50 for referring user ${userId} (via checkout metadata)`);
+          console.log(`[Webhook] 💰 Affiliate ${referralCode} earned ${REFERRAL_REWARD} for referring user ${userId} (via checkout metadata)`);
         }
       }
       return;
@@ -346,13 +347,14 @@ async function creditAffiliateReferral(userId: number, stripeSessionId: string, 
       .set({
         status: "paid",
         stripeSessionId,
+        earningAmountCents: REFERRAL_CENTS,
         convertedAt: new Date(),
         paidAt: new Date(),
       })
       .where(eq(affiliateReferrals.id, referral.id));
 
     // Add earnings to affiliate's total
-    const earningCents = referral.earningAmountCents ?? 5000;
+    const earningCents = REFERRAL_CENTS;
     const [aff] = await db
       .select()
       .from(affiliates)

@@ -1,3 +1,4 @@
+import { REFERRAL_REWARD } from "../shared/referralReward";
 import {sites} from "./hoa/sites";
 import {managerSlug} from "../shared/sites";
 import {applicantInbox} from "./applicantInbox";
@@ -4678,7 +4679,7 @@ export const appRouter = router({
         const refLink = `https://keycove.net/?ref=${aff.referralCode}`;
         const affiliateHtml = `
           <h2 style="font-family:system-ui">You're in — your affiliate account is active 🎉</h2>
-          <p>Thanks for completing your W-9, ${input.legalName.split(" ")[0]}. Your affiliate account is now active and you can start earning <strong>$50 per landlord</strong> you refer to Keycove Pro.</p>
+          <p>Thanks for completing your W-9, ${input.legalName.split(" ")[0]}. Your affiliate account is now active and you can start earning <strong>${REFERRAL_REWARD} per landlord</strong> you refer to Keycove Pro.</p>
           <p><strong>Your referral link:</strong><br/>
           <a href="${refLink}" style="color:#00A87C">${refLink}</a></p>
           <p><strong>Your referral code:</strong> <code>${aff.referralCode}</code></p>

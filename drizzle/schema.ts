@@ -1,3 +1,4 @@
+import { REFERRAL_CENTS } from "../shared/referralReward";
 import { mediumtext, int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, tinyint, float, uniqueIndex } from "drizzle-orm/mysql-core";
 
 /**
@@ -1034,7 +1035,7 @@ export const affiliateReferrals = mysqlTable("affiliate_referrals", {
   referredUserId: int("referredUserId"),          // Set when referred user signs up
   stripeSessionId: varchar("stripeSessionId", { length: 255 }),
   status: mysqlEnum("status", ["clicked", "signed_up", "paid", "refunded"]).default("clicked").notNull(),
-  earningAmountCents: int("earningAmountCents").default(5000), // $50.00
+  earningAmountCents: int("earningAmountCents").default(REFERRAL_CENTS),
   paidAt: timestamp("paidAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   convertedAt: timestamp("convertedAt"),

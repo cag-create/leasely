@@ -1,3 +1,4 @@
+import { REFERRAL_REWARD } from "@shared/referralReward";
 import { Link } from "wouter";
 import Navbar from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
@@ -231,7 +232,7 @@ export default function FeeSchedule() {
           <Section title="Affiliate Program">
             <Row
               label="Referral commission"
-              desc="Earn a $50 one-time bonus for every landlord who signs up using your affiliate code and pays their first full month."
+              desc={`Earn a ${REFERRAL_REWARD} one-time bonus for every landlord who signs up using your affiliate code and pays their first full month.`}
               free="Open to all"
               pro="Open to all"
             />

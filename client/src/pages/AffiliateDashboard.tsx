@@ -1,3 +1,4 @@
+import { REFERRAL_REWARD } from "@shared/referralReward";
 import { useState } from "react";
 import { useLocation, Link } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -63,7 +64,7 @@ export default function AffiliateDashboard() {
           <CardContent className="pt-8 pb-8 text-center">
             <DollarSign className="w-12 h-12 text-teal-400 mx-auto mb-4" />
             <h2 className="text-xl font-bold mb-2">Join the Affiliate Program</h2>
-            <p className="text-slate-400 mb-6">Earn $50 for every landlord you refer to Keycove Pro.</p>
+            <p className="text-slate-400 mb-6">Earn {REFERRAL_REWARD} for every landlord you refer to Keycove Pro.</p>
             <Button
               onClick={() => navigate("/affiliate/signup")}
               className="bg-teal-500 hover:bg-teal-400 text-white"
@@ -185,7 +186,7 @@ export default function AffiliateDashboard() {
             <CardHeader>
               <CardTitle className="text-white text-lg">Your Referral Link</CardTitle>
               <CardDescription className="text-slate-400">
-                Share this link. When someone signs up and pays for Pro, you earn $50.
+                Share this link. When someone signs up and pays for Pro, you earn {REFERRAL_REWARD}.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -220,7 +221,7 @@ export default function AffiliateDashboard() {
                 </div>
                 <div className="bg-white/5 rounded-lg p-3 text-center">
                   <div className="text-xs text-slate-400 mb-1">Per Conversion</div>
-                  <div className="font-bold text-teal-400 text-lg">$50.00</div>
+                  <div className="font-bold text-teal-400 text-lg">{REFERRAL_REWARD}</div>
                 </div>
                 <div className="bg-white/5 rounded-lg p-3 text-center">
                   <div className="text-xs text-slate-400 mb-1">1099-NEC Threshold</div>
@@ -268,7 +269,7 @@ export default function AffiliateDashboard() {
                     </div>
                     <div className="text-right">
                       <div className={`font-semibold ${ref.status === "paid" ? "text-teal-400" : "text-slate-500"}`}>
-                        {ref.status === "paid" ? `+$${((ref.earningAmountCents ?? 5000) / 100).toFixed(2)}` : "—"}
+                        {ref.status === "paid" ? `+$${((ref.earningAmountCents ?? 0) / 100).toFixed(2)}` : "—"}
                       </div>
                     </div>
                   </div>

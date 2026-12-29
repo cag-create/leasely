@@ -1,3 +1,4 @@
+import { REFERRAL_REWARD } from "@shared/referralReward";
 import { NotificationBell } from "./Navbar";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -95,7 +96,7 @@ function SidebarNextStep({ isPro }: { isPro: boolean }) {
   } else if (briefLoaded && !brandBrief) {
     step = { title: "Set up your website", desc: "Included with Pro — 2-minute brief", cta: "Start", href: "/portal-setup", icon: Sparkles, color: "#D97706" };
   } else {
-    step = { title: "Refer & earn $50", desc: "Per landlord who signs up", cta: "Get your link", href: "/affiliate/signup", icon: TrendingUp, color: "#4F46E5" };
+    step = { title: `Refer & earn ${REFERRAL_REWARD}`, desc: "After their first paid Pro month", cta: "Get your link", href: "/affiliate/signup", icon: TrendingUp, color: "#4F46E5" };
   }
 
   return (

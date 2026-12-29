@@ -1,3 +1,4 @@
+import { REFERRAL_REWARD } from "@shared/referralReward";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -144,11 +145,11 @@ export default function AffiliateSignup() {
                 Affiliate Program
               </Badge>
               <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">
-                Earn $50 per landlord you refer
+                Earn {REFERRAL_REWARD} per landlord you refer
               </h1>
               <p className="text-xl text-slate-400 max-w-2xl mx-auto">
                 Share Keycove with property managers and landlords. When they subscribe to Pro,
-                you earn $50 — paid directly to you after their payment clears.
+                you earn {REFERRAL_REWARD} — paid directly to you after their payment clears.
               </p>
             </div>
 
@@ -170,8 +171,8 @@ export default function AffiliateSignup() {
                 {
                   icon: DollarSign,
                   step: "3",
-                  title: "Get paid $50",
-                  desc: "When a referred landlord signs up and pays their first full month, a $50 one-time bonus goes into your account.",
+                  title: `Get paid ${REFERRAL_REWARD}`,
+                  desc: `When a referred landlord signs up and pays their first full month, a ${REFERRAL_REWARD} one-time bonus goes into your account.`,
                 },
               ].map(({ icon: Icon, step, title, desc }) => (
                 <Card key={step} className="bg-white/5 border-white/10 text-white">
@@ -194,7 +195,7 @@ export default function AffiliateSignup() {
               <CardContent className="pt-6">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
                   <div>
-                    <div className="text-3xl font-bold text-teal-400 mb-1">$50</div>
+                    <div className="text-3xl font-bold text-teal-400 mb-1">{REFERRAL_REWARD}</div>
                     <div className="text-sm text-slate-400">One-time per signup</div>
                   </div>
                   <div>
