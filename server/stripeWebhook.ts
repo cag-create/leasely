@@ -1,3 +1,4 @@
+import {endProMembership} from "./proLifecycle";
 import {eventPath,standalone,accountEvent} from "./redrock";
 import {advanceMoveIn} from "./db";
 import {canCollect} from "./moveInGate";
@@ -372,23 +373,14 @@ async function creditAffiliateReferral(userId: number, stripeSessionId: string, 
 async function handleSubscriptionChange(subscription: Stripe.Subscription) {
   const db=await getDb();
   if(!db)throw new Error("Database unavailable");
-  const [linked]=await db.select({userId:userSubscriptions.userId}).from(userSubscriptions)
-    .where(eq(userSubscriptions.stripeSubscriptionId,subscription.id)).limit(1);
-  if(!linked)return;
-  const userId=linked.userId;
-
-  const isActive = subscription.status === "active" || subscription.status === "trialing";
-  const tier = isActive ? "paid" : "free";
-  const status = isActive ? "active" : "cancelled";
-
-  await upsertUserSubscription({
-    userId,
-    tier,
-    status,
-    stripeSubscriptionId: subscription.id,
-  });
-
-  console.log(`[Webhook] Subscription ${subscription.status} → tier=${tier} for user ${userId}`);
+  if (subscription.status === "canceled" || subscription.status === "incomplete_expired") {
+    await endProMembership(subscription.id);
+    return;
+  }
+  const active = subscription.status === "active" || subscription.status === "trialing";
+  await db.update(userSubscriptions).set({
+    tier: active ? "paid" : "free", status: active ? "active" : "inactive"
+  }).where(eq(userSubscriptions.stripeSubscriptionId,subscription.id));
 }
 
 async function handleLeaseAutopayActivated(leaseId: number, session: Stripe.Checkout.Session) {

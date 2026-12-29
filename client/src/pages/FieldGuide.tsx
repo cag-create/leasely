@@ -104,9 +104,11 @@ const pro: Lesson[] = [
   [
     "Import a portfolio",
     "/move-to-keycove",
-    "Choose the type of data you are moving. Prepare your source file using the wizard’s field labels.",
+    "For a few properties, paste one address per line, including the unit, city, state and ZIP. Choose a property type, then select Review addresses. Keycove combines exact repeats.",
+    "For a larger portfolio, copy spreadsheet rows with headers or upload a CSV or Excel file. Keep private spreadsheets private. Use one row per unit, including vacant units.",
     "Match columns and inspect the preview. Check addresses, units, tenant email addresses and rent amounts before confirming.",
-    "Compare imported properties and leases against your source. Verify invitations and payment settings separately.",
+    "Check every row marked for correction. Online rent setup starts off. Turn it on only if you want active rent records created for eligible tenants.",
+    "Confirm the import count and compare the results with your source. Publish listings and send invitations separately.",
   ],
   [
     "Add a property and tenant by voice",

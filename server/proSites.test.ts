@@ -1,3 +1,5 @@
+import { endProMembership } from "./proLifecycle";
+import { buyerOffers } from "../drizzle/schema";
 import { expect, it } from "vitest";
 import { sites } from "./hoa/sites";
 import { siteInput, managerSlug, liveLink, portalUrl } from "../shared/sites";
@@ -166,10 +168,48 @@ it.runIf(fixture)(
       expect(page.name).toBe(sample.name);
       expect(page).not.toHaveProperty("owner");
       await as(id).save({ ...publish, published: false });
+      await as(id).save(publish);
+      const sub = "sub_test_" + id;
+      await upsertUserSubscription({
+        userId: id,
+        tier: "paid",
+        status: "active",
+        stripeSubscriptionId: sub,
+      });
+      await db.insert(buyerOffers).values({
+        code: "feature" + id,
+        owner: id,
+        title: "Test home",
+        kind: "wrap",
+        terms: "sample",
+        visibility: "public",
+      });
+      const hidden = await createListing({ ...listing, status: "private" });
+      expect(await endProMembership(sub + "_old")).toBe(false);
+      expect(await endProMembership(sub)).toBe(true);
+      const inventory = () =>
+        db
+          .select()
+          .from(marketplaceListings)
+          .where(eq(marketplaceListings.userId, id));
+      const after = await inventory();
+      expect(after.find(l => l.id === hidden)?.status).toBe("private");
+      expect(after.filter(l => l.status === "active")).toHaveLength(0);
+      expect(
+        (
+          await db.select().from(buyerOffers).where(eq(buyerOffers.owner, id))
+        )[0].visibility
+      ).toBe("paused");
+      await updateListing(p, id, { status: "active" });
+      expect(await endProMembership(sub)).toBe(false);
+      expect(
+        (await inventory()).filter(l => l.status === "active")
+      ).toHaveLength(1);
       await expect(as(id).public(slug)).rejects.toMatchObject({
         code: "NOT_FOUND",
       });
     } finally {
+      await db.delete(buyerOffers).where(eq(buyerOffers.owner, id));
       await db.delete(associationSites).where(eq(associationSites.owner, id));
       await db
         .delete(marketplaceListings)
@@ -337,3 +377,71 @@ it("maps the spoken form labels to the actual tenant, lease and repair fields", 
     tenantPhone: "2025550143",
   });
 });
+
+import { moveInRouter } from "./moveIn/router";
+import { crmProperties, crmLeases, crmTenants } from "../drizzle/schema";
+it.runIf(fixture)(
+  "imports two cities, reruns without duplicates and keeps rent setup off",
+  async () => {
+    const db = (await getDb())!;
+    const [owner] = await db
+      .insert(users)
+      .values({ openId: "portfolio" + Date.now(), emailVerified: 1 });
+    const uid = owner.insertId;
+    const api = moveInRouter.createCaller({ user: { id: uid } } as any);
+    const input = {
+      source: "Spreadsheet",
+      rows: [
+        {
+          address: "200 Main St",
+          city: "Durham",
+          state: "NC",
+          unit: "1",
+          tenantFirstName: "Alex",
+          tenantLastName: "Green",
+          tenantEmail: "alex@example.com",
+          monthlyRentCents: 160000,
+          leaseStart: "2027-03-01",
+        },
+        { address: "200 Main St", city: "Memphis", state: "TN", unit: "1" },
+      ],
+    };
+    try {
+      await upsertUserSubscription({
+        userId: uid,
+        tier: "paid",
+        status: "active",
+      });
+      const first = await api.importRows(input);
+      expect(first.errors).toEqual([]);
+      expect(first).toMatchObject({
+        propertiesCreated: 2,
+        tenantsCreated: 1,
+        leasesCreated: 1,
+        rentCollectionSetUp: 0,
+      });
+      expect(await api.importRows(input)).toMatchObject({
+        propertiesCreated: 0,
+        tenantsCreated: 0,
+        leasesCreated: 0,
+        leasesExisting: 1,
+        errors: [],
+      });
+      expect(
+        await db
+          .select()
+          .from(marketplaceListings)
+          .where(eq(marketplaceListings.userId, uid))
+      ).toHaveLength(0);
+    } finally {
+      await db.delete(crmLeases).where(eq(crmLeases.userId, uid));
+      await db.delete(crmTenants).where(eq(crmTenants.userId, uid));
+      await db.delete(crmProperties).where(eq(crmProperties.userId, uid));
+      await db
+        .delete(userSubscriptions)
+        .where(eq(userSubscriptions.userId, uid));
+      await db.delete(users).where(eq(users.id, uid));
+    }
+  },
+  20000
+);

@@ -158,7 +158,7 @@ export default function Navbar() {
   const NavLink = ({ href, children, className = "" }: { href: string; children: React.ReactNode; className?: string }) => (
     <Link href={href}>
       <span className={`
-        relative px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-150 cursor-pointer
+        relative inline-flex whitespace-nowrap px-1.5 2xl:px-2.5 py-1.5 text-sm font-medium rounded-lg transition-all duration-150 cursor-pointer
         ${isActive(href)
           ? "text-[#0A1628] bg-gray-100"
           : "text-gray-500 hover:text-[#0A1628] hover:bg-gray-100/70"
@@ -179,15 +179,15 @@ export default function Navbar() {
           : "bg-white/90 backdrop-blur-md border-b border-gray-100/60"
         }
       `}>
-        <div className="container">
-          <div className="flex items-center justify-between h-[88px]">
+        <div className="mx-auto max-w-[1480px] px-4 sm:px-6">
+          <div className="flex items-center justify-between h-[76px] sm:h-[84px]">
 
             {/* ── Logo ── */}
             <Link href={logoHref} className="flex items-center shrink-0 group">
               <img
                 src={LOGO_URL}
                 alt="Keycove"
-                className="h-16 md:h-20 w-auto transition-opacity group-hover:opacity-80 drop-shadow-sm"
+                className="h-20 md:h-[84px] w-auto transition-opacity group-hover:opacity-80 drop-shadow-sm"
                 onError={e => { (e.target as HTMLImageElement).style.display = "none"; }}
               />
             </Link>

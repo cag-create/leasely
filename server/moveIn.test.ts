@@ -76,3 +76,11 @@ describe("helpers", () => {
     expect(googleSheetCsvUrl("not a url")).toBeNull();
   });
 });
+
+import {addressLines,sameArea} from "../shared/moveIn";
+it("keeps separate units and cities when pasting addresses",()=>{
+ const rows=addressLines("100 Main St Apt 4, Durham, NC 27701\n100 Main St #4, Durham, NC 27701\n100 Main St #4, Memphis, TN 38111\n100 Main St #5, Durham, NC 27701");
+ expect(rows).toHaveLength(3);
+ expect(rows[0]).toMatchObject({address:"100 Main St",unit:"4",city:"Durham",state:"NC",zip:"27701"});
+ expect(sameArea(rows[0],rows[1])).toBe(false);
+});

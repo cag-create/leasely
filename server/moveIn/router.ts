@@ -14,7 +14,7 @@ import {
   createLeaseAgreement, getTenantByEmail, createTenantAccount,
 } from "../db";
 import { crmLeases, crmProperties, crmTenants, leaseAgreements, propertyHoas } from "../../drizzle/schema";
-import { TARGET_FIELDS, googleSheetCsvUrl, propertyKey, splitStoredAddress, validateRow, type ImportRow, type TargetField } from "@shared/moveIn";
+import { sameArea,TARGET_FIELDS, googleSheetCsvUrl, propertyKey, splitStoredAddress, validateRow, type ImportRow, type TargetField } from "@shared/moveIn";
 
 const VALID_TYPES = ["single_family", "multi_family", "apartment", "condo", "townhouse", "co_living", "commercial", "other"] as const;
 const MAX_SHEET_BYTES = 5 * 1024 * 1024;
@@ -118,7 +118,7 @@ ${input.columns.map(c => `${c.header} — ${c.type}`).join("\n")}`,
   /** Import up to 500 rows (the wizard batches larger files). */
   importRows: protectedProcedure.input(z.object({
     source: z.string().max(40),
-    setUpRentCollection: z.boolean().default(true),
+    setUpRentCollection: z.boolean().default(false),
     rows: z.array(rowSchema).min(1).max(500),
   })).mutation(async ({ ctx, input }) => {
     await requirePro(ctx.user.id);
@@ -128,8 +128,9 @@ ${input.columns.map(c => `${c.header} — ${c.type}`).join("\n")}`,
 
     // Existing state for upserts.
     const props = await d.select().from(crmProperties).where(eq(crmProperties.userId, uid));
-    const propByKey = new Map<string, number>();
-    for (const p of props) { const s = splitStoredAddress(p.address); propByKey.set(propertyKey(s.address, s.unit), p.id); }
+    const propByKey = new Map<string, {id:number;city?:string|null;state?:string|null;zip?:string|null}[]>();
+    const remember=(key:string, place:{id:number;city?:string|null;state?:string|null;zip?:string|null})=>propByKey.set(key,[...(propByKey.get(key)??[]),place]);
+    for (const p of props) { const s = splitStoredAddress(p.address); remember(propertyKey(s.address, s.unit), p); }
     const tenants = await d.select().from(crmTenants).where(eq(crmTenants.userId, uid));
     const leases = await d.select().from(crmLeases).where(eq(crmLeases.userId, uid));
     const agreements = await d.select({ id: leaseAgreements.id, tenantEmail: leaseAgreements.tenantEmail, propertyAddress: leaseAgreements.propertyAddress, leaseStartDate: leaseAgreements.leaseStartDate })
@@ -155,7 +156,12 @@ ${input.columns.map(c => `${c.header} — ${c.type}`).join("\n")}`,
         const key = propertyKey(base, unit);
 
         // 1. Property (one CRM property per unit, matching the existing model).
-        let propertyId = propByKey.get(key);
+        const candidates=propByKey.get(key)??[];
+        const matches=candidates.filter(p=>sameArea(p,r));
+        if(matches.length>1 || (candidates.length && !matches.length && !r.city && !r.zip)){
+          out.errors.push({row:i+1,message:"Multiple possible homes. Check city, state, ZIP and unit."});continue;
+        }
+        let propertyId = matches[0]?.id;
         const propFields = {
           city: r.city || undefined, state: r.state || undefined, zip: r.zip || undefined,
           ...(r.building ? { notes: `${isRoom ? "Co-living" : "Building"}: ${r.building}` } : {}),
@@ -168,7 +174,7 @@ ${input.columns.map(c => `${c.header} — ${c.type}`).join("\n")}`,
             userId: uid, address: fullAddress, propertyType: type as any, totalUnits: 1,
             status: r.tenantFirstName ? "active" : "vacant", ...propFields,
           } as any);
-          propByKey.set(key, propertyId);
+          remember(key,{id:propertyId,...propFields});
           out.propertiesCreated++;
         }
 

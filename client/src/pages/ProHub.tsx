@@ -1,5 +1,6 @@
+import MarketWelcome, { PortfolioIntro } from "./MarketWelcome";
 import { usePortalUrl } from "@/usePortalUrl";
-import {isNativeApp} from "@/native/platform";
+import { isNativeApp } from "@/native/platform";
 import { useState } from "react";
 import {
   ArrowUpRight,
@@ -22,6 +23,12 @@ import { trpc } from "@/lib/trpc";
 import { managerSlug } from "@shared/sites";
 import { toast } from "sonner";
 const cards = [
+  [
+    "/move-to-keycove",
+    "Import portfolio",
+    "Paste addresses, copy spreadsheet rows or upload a rent roll.",
+    Building2,
+  ],
   [
     "/list-property",
     "List a property",
@@ -166,12 +173,10 @@ function Branding({ initial, name }: { initial: string; name: string }) {
   );
 }
 export function MarketplaceStart() {
-  return <Page home />;
+  const { user } = useAuth();
+  return <MarketWelcome pro={user?.tier === "paid"} />;
 }
 export default function ProHub() {
-  return <Page />;
-}
-function Page({ home = false }: { home?: boolean }) {
   const { user, loading } = useAuth();
   const pro = user?.tier === "paid";
   return (
@@ -181,69 +186,49 @@ function Page({ home = false }: { home?: boolean }) {
         <section className="rounded-[2rem] bg-[#102447] p-6 sm:p-12 text-white grid lg:grid-cols-[1.55fr_1fr] gap-8 items-center">
           <div>
             <p className="text-teal-200 font-semibold tracking-widest uppercase text-xs">
-              {home
-                ? "Keycove • AI-powered real estate marketplace"
-                : "Keycove Pro Portal"}
+              {"Keycove Pro Portal"}
             </p>
             <h1 className="mt-4 text-4xl sm:text-5xl font-bold leading-tight tracking-tight">
-              {home
-                ? "Find, rent, buy and manage property in one place."
-                : "One portfolio. Unlimited listings."}
+              {"One portfolio. Unlimited listings."}
             </h1>
             <p className="mt-4 text-slate-200 leading-7">
-              {home
-                ? "Explore rentals, homes for sale and creative financing opportunities. List your own property or manage the entire process with Keycove Pro."
-                : "Manage applications, leases, maintenance and association websites. Add properties without a per-listing charge."}
+              {
+                "Manage applications, leases, maintenance and association websites. Add properties without a per-listing charge."
+              }
             </p>
             <div className="flex flex-wrap gap-3 mt-6">
               <a
                 className="bg-teal-200 text-slate-950 font-semibold rounded-xl px-5 py-3"
-                href={
-                  home ? "/marketplace" : pro ? "/dashboard" : "/list-property"
-                }
+                href={pro ? "/dashboard" : "/list-property"}
               >
-                {home
-                  ? "Browse rentals"
-                  : pro
-                    ? "Open dashboard"
-                    : "List one for free"}
+                {pro ? "Open dashboard" : "List one for free"}
               </a>
               <a
                 className="border border-white/40 rounded-xl px-5 py-3 font-medium"
-                href={
-                  home
-                    ? "/marketplace/buy"
-                    : pro
-                      ? "/list-property"
-                      : "/login?next=/pro"
-                }
+                href={pro ? "/list-property" : "/login?next=/pro"}
               >
-                {home
-                  ? "Find a home to buy"
-                  : pro
-                    ? "List property"
-                    : "Pro sign in"}
+                {pro ? "List property" : "Pro sign in"}
               </a>
             </div>
           </div>
           <div className="rounded-2xl bg-white text-slate-950 p-5">
             <h2 className="font-bold mb-2">
-              {home ? "Quick links" : "Start a task"}
+              {pro ? "Start a task" : "Explore Pro"}
             </h2>
-            {(home
+            {(pro
               ? [
-                  ["/list-property", "List a property"],
-                  ["/how-to-use", "Free listing guide"],
-                  ["/my-applications", "My applications"],
-                  ["/tenant/login", "Tenant login and rent"],
-                  ["/pro", "Pro Portal"],
-                ]
-              : [
+                  ["/move-to-keycove", "Import portfolio"],
                   ["/pro-guide", "Pro how-to guide"],
                   ["/crm", "Add a tenant"],
                   ["/leases/send/wizard", "Prepare a lease"],
                   ["/work-orders", "Create a work order"],
                   ["/hoa?view=sites", "Manage HOA sites"],
+                ]
+              : [
+                  ["#portfolio", "Move a portfolio"],
+                  ["/pro-guide", "Read the Pro guide"],
+                  ["/voice-check", "Try voice entry"],
+                  ["/marketplace/buy", "Explore creative financing"],
                 ]
             ).map(([href, label]) => (
               <a
@@ -257,13 +242,14 @@ function Page({ home = false }: { home?: boolean }) {
             ))}
           </div>
         </section>
-        {!home && pro && (
+        {pro && (
           <Branding
             initial={user.portalSubdomain || ""}
             name={user.brandName || user.name || ""}
           />
         )}
-        {(home || !pro) && (
+        {!pro && <PortfolioIntro pro={false} />}
+        {!pro && (
           <section className="grid gap-5 sm:grid-cols-2">
             <div className="bg-white rounded-3xl border p-6 space-y-3">
               <House className="text-teal-700" />
@@ -287,31 +273,22 @@ function Page({ home = false }: { home?: boolean }) {
                 Unlimited listings, branded websites, applicant messaging, AI
                 summaries, contracts and management tools.
               </p>
-              {home ? (
-                <a
-                  className="inline-block underline font-semibold text-indigo-700"
-                  href="/pro"
-                >
-                  Explore Pro Portal
-                </a>
-              ) : (
-                !loading && !isNativeApp() && (
-                  <p className="text-sm text-slate-600">
-                    Access is currently by invitation. New paid subscriptions
-                    are paused.{" "}
-                    <a
-                      href="mailto:support@keycove.net?subject=Keycove%20Pro%20access"
-                      className="underline"
-                    >
-                      Request access
-                    </a>
-                  </p>
-                )
+              {!loading && !isNativeApp() && (
+                <p className="text-sm text-slate-600">
+                  Access is currently by invitation. New paid subscriptions are
+                  paused.{" "}
+                  <a
+                    href="mailto:support@keycove.net?subject=Keycove%20Pro%20access"
+                    className="underline"
+                  >
+                    Request access
+                  </a>
+                </p>
               )}
             </div>
           </section>
         )}
-        {!home && (
+        {
           <section className="space-y-4">
             <h2 className="text-2xl font-bold">
               {pro ? "Your tools" : "Included with Pro"}
@@ -330,7 +307,7 @@ function Page({ home = false }: { home?: boolean }) {
               ))}
             </div>
           </section>
-        )}
+        }
         <p className="flex gap-3 text-sm text-slate-600">
           <Mic className="shrink-0" size={18} />
           Use Fill by voice on supported forms. Review the draft before you

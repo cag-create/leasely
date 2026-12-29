@@ -211,3 +211,23 @@ export function googleSheetCsvUrl(link: string): string | null {
     return null;
   }
 }
+
+/** A single line per unit. Leave unfamiliar formats intact for review. */
+export function addressLines(input:string):ImportRow[] {
+ const seen=new Set<string>();
+ return input.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).flatMap(line=>{
+  const parts=line.match(/^(.+?),\s*([^,]+),\s*([a-z]{2})(?:[ ,]+(\d{5}))?$/i);
+  const street=(parts?.[1]??line).replace(/\s+(?:apt\.?|unit)\s+([\w-]+)$/i," #$1");
+  const {address,unit}=splitStoredAddress(street);
+  const row={address,unit:unit||undefined,city:parts?.[2].trim(),state:parts?.[3].toUpperCase(),zip:parts?.[4]};
+  const id=JSON.stringify(row).toLowerCase();
+  if(seen.has(id))return [];
+  seen.add(id);
+  return [row];
+ });
+}
+
+type Place={city?:string|null;state?:string|null;zip?:string|null};
+export function sameArea(a:Place,b:Place){
+ return (["city","state","zip"] as const).every(k=>!a[k]||!b[k]||a[k]?.trim().toLowerCase()===b[k]?.trim().toLowerCase());
+}

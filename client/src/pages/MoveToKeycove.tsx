@@ -11,7 +11,7 @@ import {
   ArrowLeft, ArrowRight, CheckCircle2, Download, FileSpreadsheet, Link2, Loader2, Sparkles, Upload, AlertTriangle, Rocket,
 } from "lucide-react";
 import {
-  TARGET_FIELDS, autoMap, buildRow, inferColumnType, validateRow, type ImportRow, type TargetField,
+  addressLines, TARGET_FIELDS, autoMap, buildRow, inferColumnType, validateRow, type ImportRow, type TargetField,
 } from "@shared/moveIn";
 
 const BRAND = "#1B2B5E";
@@ -66,7 +66,22 @@ export default function MoveToKeycove() {
   const [mapping, setMapping] = useState<Record<string, TargetField | "">>({});
   const [aiMapped, setAiMapped] = useState<Set<string>>(new Set());
   const [built, setBuilt] = useState<Built[]>([]);
-  const [rentCollection, setRentCollection] = useState(true);
+  const [rentCollection, setRentCollection] = useState(false);
+  const [kind,setKind]=useState("single_family");
+  const [quick,setQuick]=useState("");
+  const [addresses,setAddresses]=useState(true);
+  const [quickReview,setQuickReview]=useState(false);
+  const [visible,setVisible]=useState(100);
+  const [failure,setFailure]=useState("");
+  const startPaste=()=>{
+    if(!quick.trim())return;
+    if(quick.length>5000000){toast.error("Paste up to 5 MB at a time.");return;}
+    if(!addresses){parseCsvText(quick);return;}
+    if(quick.includes("\t")){toast.error("Choose Spreadsheet rows for multiple columns.");return;}
+    const rows=addressLines(quick).map(row=>({...row,propertyType:kind}));
+    setBuilt(rows.map(row=>({row,errors:validateRow(row)})));
+    setRentCollection(false);setOnlyErrors(false);setQuickReview(true);setStep(4);
+  };
   const [sheetUrl, setSheetUrl] = useState("");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -91,7 +106,7 @@ export default function MoveToKeycove() {
     setRawRows(cleanRows);
     setMapping(m);
     setAiMapped(new Set());
-    setStep(3);
+    setQuickReview(false);setRentCollection(false);setStep(3);
     const unknown = cleanHeaders.filter(h => !m[h]);
     if (unknown.length) {
       try {
@@ -114,7 +129,7 @@ export default function MoveToKeycove() {
 
   const parseCsvText = (text: string) => {
     const res = Papa.parse<Record<string, string>>(text, { header: true, skipEmptyLines: "greedy", transformHeader: h => h.trim() });
-    if (res.errors.length && !res.data.length) { toast.error(`Couldn't read that CSV: ${res.errors[0].message}`); return; }
+    if (res.errors.some(e=>e.type==="FieldMismatch"||e.type==="Quotes") || !res.data.length && res.errors.length) { toast.error(`Couldn't read that CSV: ${res.errors[0].message}`); return; }
     void loadTable(res.meta.fields ?? [], res.data);
   };
 
@@ -180,7 +195,7 @@ export default function MoveToKeycove() {
   const runImport = async () => {
     const rows = valid.map(b => b.row);
     if (!rows.length) return;
-    setStep(5);
+    setFailure("");setStep(5);
     setProgress({ done: 0, total: rows.length });
     const total: Result = { propertiesCreated: 0, propertiesUpdated: 0, tenantsCreated: 0, tenantsUpdated: 0, leasesCreated: 0, leasesExisting: 0, rentCollectionSetUp: 0, hoasSaved: 0, errors: [] };
     try {
@@ -194,6 +209,7 @@ export default function MoveToKeycove() {
       }
       setResult(total);
     } catch (e: any) {
+      setFailure("Import stopped. Check the completed rows below before retrying your file.");
       toast.error(e?.message ?? "Import failed");
       setResult(total);
     }
@@ -224,6 +240,16 @@ export default function MoveToKeycove() {
 
         {step === 1 && (
           <div className="space-y-4">
+            <section className="bg-white rounded-2xl p-5 border space-y-3">
+              <h2 className="text-xl font-bold">Paste a few homes or a whole rent roll</h2>
+              <div className="flex flex-wrap gap-2">{["Addresses","Spreadsheet rows"].map((title,i)=><button key={title} aria-pressed={addresses===(i===0)} className="rounded-lg border px-3 py-2 aria-pressed:bg-indigo-50 aria-pressed:border-indigo-600" onClick={()=>setAddresses(i===0)}>{title}</button>)}</div>
+              <label className="block text-sm">{addresses?"One address per line. Include the unit, city, state and ZIP. Exact repeats are combined.":"Copy cells with the header row from Excel or Google Sheets. Use one row per unit."}
+              <textarea className="mt-2 rounded-xl p-3 block w-full border text-base" rows={4} value={quick} onChange={e=>setQuick(e.target.value)} placeholder={addresses?"100 Main St #4, Durham, NC 27701\n203 Park Ave, Memphis, TN 38111":"Address\tUnit\tCity\tState\tZip"}/></label>
+              {addresses && <label className="block text-sm">Property type for new units <select className="rounded border p-2" value={kind} onChange={e=>setKind(e.target.value)}>{["single_family","multi_family","apartment","condo","townhouse","co_living","commercial","other"].map(k=><option key={k} value={k}>{k.replaceAll("_"," ")}</option>)}</select></label>}
+              <Button onClick={startPaste} disabled={!quick.trim()}>{addresses?"Review addresses":"Match columns"}</Button>
+              <p className="text-xs text-gray-600">Review before importing. Imported homes stay private until you list them. For a single home, you can also <a href="/crm" className="underline">add it by voice</a>.</p>
+            </section>
+            <div className="flex items-center justify-between flex-wrap gap-2"><h2 className="font-bold text-lg">Import from a file</h2><Button variant="outline" onClick={()=>{setSource("spreadsheet");setStep(2)}}>Upload CSV or Excel</Button></div>
             <p className="text-sm font-semibold text-gray-700">Where are you moving from?</p>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {SOURCES.map(s => (
@@ -258,7 +284,7 @@ export default function MoveToKeycove() {
               </div>
               <div className="rounded-2xl border bg-white p-6 space-y-3">
                 <p className="font-semibold text-gray-800 flex items-center gap-2"><Link2 className="h-4 w-4" /> Google Sheets link</p>
-                <p className="text-xs text-gray-500">Set sharing to “Anyone with the link can view”, then paste the link.</p>
+                <p className="text-xs text-gray-500">Use this only for an already public sheet. For private tenant information, paste rows or upload a file.</p>
                 <Input placeholder="https://docs.google.com/spreadsheets/d/…" value={sheetUrl} onChange={e => setSheetUrl(e.target.value)} />
                 <Button variant="outline" disabled={!sheetUrl.trim() || fetchSheet.isPending} onClick={onSheet} className="gap-2">
                   {fetchSheet.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Load sheet
@@ -327,14 +353,16 @@ export default function MoveToKeycove() {
             <div className="rounded-xl border bg-white overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-xs text-gray-500">
-                  <tr>{["#", "Address", "Unit", "State", "Tenant", "Email", "Rent $", "Lease start", "HOA", "Status"].map(h => <th key={h} className="px-2 py-2 text-left font-semibold whitespace-nowrap">{h}</th>)}</tr>
+                  <tr>{["#", "Address", "Unit", "City", "ZIP", "State", "Tenant", "Email", "Rent $", "Lease start", "HOA", "Status"].map(h => <th key={h} className="px-2 py-2 text-left font-semibold whitespace-nowrap">{h}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {shown.slice(0, 300).map(({ row, errors, i }) => (
+                  {shown.slice(0, visible).map(({ row, errors, i }) => (
                     <tr key={i} className={`border-t ${errors.length ? "bg-amber-50/60" : ""}`}>
                       <td className="px-2 py-1.5 text-gray-400">{i + 1}</td>
                       <td className="px-2 py-1"><Input className="h-8 min-w-[180px]" value={row.address} onChange={e => editRow(i, { address: e.target.value })} /></td>
                       <td className="px-2 py-1"><Input className="h-8 w-20" value={row.unit ?? ""} onChange={e => editRow(i, { unit: e.target.value || undefined })} /></td>
+                      <td className="px-2 py-1"><Input aria-label="City" className="h-8 w-32" value={row.city??""} onChange={e=>editRow(i,{city:e.target.value})}/></td>
+                      <td className="px-2 py-1"><Input aria-label="ZIP" className="h-8 w-24" value={row.zip??""} onChange={e=>editRow(i,{zip:e.target.value})}/></td>
                       <td className="px-2 py-1"><Input className="h-8 w-16" value={row.state ?? ""} onChange={e => editRow(i, { state: e.target.value.toUpperCase() || undefined })} /></td>
                       <td className="px-2 py-1"><Input className="h-8 min-w-[130px]" value={[row.tenantFirstName, row.tenantLastName].filter(Boolean).join(" ")} placeholder="Vacant"
                         onChange={e => { const [f, ...rest] = e.target.value.split(" "); editRow(i, { tenantFirstName: f || undefined, tenantLastName: rest.join(" ") || undefined }); }} /></td>
@@ -351,10 +379,10 @@ export default function MoveToKeycove() {
                   ))}
                 </tbody>
               </table>
-              {shown.length > 300 && <p className="px-3 py-2 text-xs text-gray-500">Showing the first 300 rows. All {shown.length} will be imported.</p>}
+              {shown.length > visible && <Button variant="outline" onClick={()=>setVisible(n=>n+100)}>Show more ({visible} of {shown.length})</Button>}
             </div>
             <div className="flex flex-wrap justify-between gap-2">
-              <Button variant="ghost" onClick={() => setStep(3)} className="gap-2"><ArrowLeft className="h-4 w-4" /> Back to columns</Button>
+              <Button variant="ghost" onClick={() => setStep(quickReview?1:3)} className="gap-2"><ArrowLeft className="h-4 w-4" /> {quickReview?"Edit addresses":"Back to columns"}</Button>
               <Button onClick={runImport} disabled={!valid.length} className="gap-2 text-white" style={{ background: ACCENT }}>
                 <Rocket className="h-4 w-4" /> Import {valid.length} row{valid.length === 1 ? "" : "s"}{invalid ? ` (skip ${invalid})` : ""}
               </Button>
@@ -374,7 +402,7 @@ export default function MoveToKeycove() {
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="h-8 w-8 text-emerald-600" />
                   <div>
-                    <p className="text-lg font-bold text-gray-900">Import finished</p>
+                    <p className="text-lg font-bold text-gray-900">{failure || (result.errors.length?"Import completed with issues":"Import finished")}</p>
                     <p className="text-sm text-gray-500">Running the same file again only updates what changed.</p>
                   </div>
                 </div>
