@@ -1,5 +1,5 @@
 import { it, expect, describe } from "vitest";
-import { cycle, interval } from "./office";
+import { leadership, cycle, interval } from "./office";
 import { commandCenter } from "./commandCenter";
 import { officeRuns } from "../drizzle/schema";
 import { eq, sql } from "drizzle-orm";
@@ -16,7 +16,7 @@ it("keeps reports private", async () => {
 describe.skipIf(
   process.env.DATABASE_URL !== "mysql://root@127.0.0.1:34791/keycove_test"
 )("isolated office database", () => {
-  it("deduplicates, recovers and archives eight reports", async () => {
+  it("deduplicates, recovers and archives nine reports", async () => {
     const db = (await getDb())!;
     const slot = Math.floor(Date.now() / interval);
     const where = eq(officeRuns.slot, slot);
@@ -30,9 +30,9 @@ describe.skipIf(
         })
       )
     );
-    expect(calls).toBe(8);
+    expect(calls).toBe(9);
     const first = await caller("admin").office();
-    expect(first.history[0].run.events.length).toBe(16);
+    expect(first.history[0].run.events.length).toBe(18);
     const run = first.history[0].run;
     run.desks[7] = { state: "working", start: Date.now() - 180000 };
     run.events.pop();
@@ -62,4 +62,25 @@ describe.skipIf(
       )
     ).toBe(false);
   });
+});
+
+it("limits threads to leaders and closes resolved issues without repeating messages", () => {
+  const run = {
+    started: 1,
+    facts: { checks: "failed", openRepairs: 2, rentalsWithoutPhotos: 1 },
+    desks: [],
+    events: [],
+  };
+  const rooms = leadership(run, [], 1);
+  expect(rooms.map(r => r.messages[0].by)).toEqual([
+    "CEO",
+    "COO",
+    "Chief of Staff",
+  ]);
+  expect(leadership(run, rooms, 2)).toEqual(rooms);
+  expect(
+    leadership({ ...run, facts: { checks: "passed" } }, rooms, 3).every(
+      r => r.resolved === 3
+    )
+  ).toBe(true);
 });

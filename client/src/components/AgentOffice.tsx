@@ -12,6 +12,7 @@ const names = [
   "Operations",
   "Chief of Staff",
   "CEO",
+  "COO",
 ];
 const colors = [
   "#68dec1",
@@ -22,6 +23,7 @@ const colors = [
   "#99df80",
   "#b3a1ff",
   "#65d6ef",
+  "#ffa666",
 ];
 function Station({ id, active }: { id: number; active: boolean }) {
   const c = colors[id];
@@ -161,8 +163,8 @@ export function AgentOffice() {
               </button>
             )}
             <span className="text-teal-100">
-              {run?.desks.filter(d => d.state === "ready").length} of 8 reports
-              ready
+              {run?.desks.filter(d => d.state === "ready").length} of{" "}
+              {run?.desks.length} reports ready
             </span>
           </div>
         )}
@@ -173,50 +175,56 @@ export function AgentOffice() {
             <p role="alert">Office update overdue. Showing saved results.</p>
           )}
         <div
-          className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 my-4 rounded-xl"
+          className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 my-4 rounded-xl"
           style={{
             backgroundImage: "radial-gradient(#42617a 1px, transparent 1px)",
             backgroundSize: "12px 12px",
           }}
         >
-          {[7, 6, 0, 1, 2, 3, 4, 5].map(i => {
-            const state = run?.desks[i].state ?? "queued";
-            const focused = i === active;
-            return (
-              <button
-                type="button"
-                aria-pressed={focused}
-                key={i}
-                onClick={() => {
-                  pick(i);
-                  setReplay(undefined);
-                }}
-                className="rounded-xl bg-[#213d58] hover:bg-[#2b4d6c] border-2 border-transparent aria-pressed:border-teal-300 aria-pressed:bg-[#235060] p-2 min-w-0"
-              >
-                <Station
-                  id={i}
-                  active={replay === undefined ? state === "working" : focused}
-                />
-                <span className="block text-sm font-semibold">{names[i]}</span>
-                <span
-                  className={
-                    state === "failed"
-                      ? "text-xs text-red-200"
-                      : "text-xs text-teal-100"
-                  }
+          {[7, 8, 6, 0, 1, 2, 3, 4, 5]
+            .filter(i => !run || run.desks[i])
+            .map(i => {
+              const state = run?.desks[i].state ?? "queued";
+              const focused = i === active;
+              return (
+                <button
+                  type="button"
+                  aria-pressed={focused}
+                  key={i}
+                  onClick={() => {
+                    pick(i);
+                    setReplay(undefined);
+                  }}
+                  className="rounded-xl bg-[#213d58] hover:bg-[#2b4d6c] border-2 border-transparent aria-pressed:border-teal-300 aria-pressed:bg-[#235060] p-2 min-w-0"
                 >
-                  {replay !== undefined && focused
-                    ? "Replay"
-                    : {
-                        ready: "Report ready",
-                        working: "Working",
-                        queued: "Waiting",
-                        failed: "Failed",
-                      }[state]}
-                </span>
-              </button>
-            );
-          })}
+                  <Station
+                    id={i}
+                    active={
+                      replay === undefined ? state === "working" : focused
+                    }
+                  />
+                  <span className="block text-sm font-semibold">
+                    {names[i]}
+                  </span>
+                  <span
+                    className={
+                      state === "failed"
+                        ? "text-xs text-red-200"
+                        : "text-xs text-teal-100"
+                    }
+                  >
+                    {replay !== undefined && focused
+                      ? "Replay"
+                      : {
+                          ready: "Report ready",
+                          working: "Working",
+                          queued: "Waiting",
+                          failed: "Failed",
+                        }[state]}
+                  </span>
+                </button>
+              );
+            })}
         </div>
         {run && (
           <div className="flex items-center gap-3 text-xs flex-wrap">
@@ -296,6 +304,39 @@ export function AgentOffice() {
             </ol>
           </details>
         )}
+      </div>
+      <div className="border-t bg-slate-50 text-slate-900 p-4 sm:p-6 space-y-3">
+        <h4 className="font-bold text-lg">Leadership room</h4>
+        <p className="text-sm text-slate-600">
+          CEO · COO · Chief of Staff. Visible to Keycove admins. Rules open
+          threads when checks flag issues and close them when they clear.
+        </p>
+        {!run?.leadership?.length && (
+          <p className="text-sm">No leadership threads in this round.</p>
+        )}
+        {run?.leadership?.map(room => (
+          <details
+            className="bg-white rounded-xl border px-4 py-3"
+            key={room.topic}
+          >
+            <summary className="font-semibold cursor-pointer">
+              {room.topic} · {room.resolved ? "Closed" : "Open"}
+            </summary>
+            <p className="text-xs text-slate-500 mt-2">
+              Opened {stamp(room.opened)}
+            </p>
+            {room.messages.map((m, i) => (
+              <div
+                key={i}
+                className="my-3 rounded-xl p-3 bg-slate-100 text-sm break-words"
+              >
+                <strong>{m.by}</strong>{" "}
+                <span className="text-xs text-slate-600">{stamp(m.at)}</span>
+                <p className="mt-1">{m.text}</p>
+              </div>
+            ))}
+          </details>
+        ))}
       </div>
     </section>
   );
