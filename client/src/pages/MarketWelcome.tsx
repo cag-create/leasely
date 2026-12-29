@@ -144,11 +144,14 @@ export default function MarketWelcome({ pro }: { pro: boolean }) {
             </div>
           </div>
           <img
-            className="w-full object-cover rounded-[2rem] max-lg:max-h-64 max-lg:object-[50%_58%]"
-            width="600"
-            height="510"
-            alt="Illustration of a neighborhood of gabled houses at sunrise"
-            src="/keycove-neighborhood.svg"
+            className="w-full aspect-[4/3] sm:aspect-[2/1] lg:aspect-[20/17] object-cover object-[50%_45%] rounded-[2rem]"
+            width="1440"
+            height="959"
+            alt="Stone home at dusk with a curved driveway and mature trees"
+            src="/keycove-home-1440.jpg"
+            srcSet="/keycove-home-720.jpg 720w, /keycove-home-1440.jpg 1440w"
+            sizes="(min-width: 1280px) 550px, (min-width: 1024px) 44vw, 100vw"
+            fetchPriority="high"
           />
         </section>
         <nav
