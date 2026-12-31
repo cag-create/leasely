@@ -185,3 +185,18 @@ export async function requestBids(
     failed: targets.length - dispatched,
   };
 }
+
+// The upload endpoint returns a path. Contractor emails need an absolute URL.
+export const repairPhoto = z.union([
+  z
+    .string()
+    .regex(/^\/uploads\/[a-zA-Z0-9_-]+\.(?:jpg|jpeg|webp|gif|png)$/i)
+    .transform(
+      path =>
+        new URL(path, process.env.VITE_APP_URL || "https://keycove.net").href
+    ),
+  z
+    .string()
+    .url()
+    .regex(/^https?:\/\//),
+]);

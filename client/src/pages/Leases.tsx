@@ -502,9 +502,15 @@ export default function Leases() {
   });
 
   const [pickup,setPickup]=useState("");
-  useEffect(()=>setPickup(""),[selectedLease?.id]);
+  const [useBox,setUseBox]=useState(false);
+  const [boxCode,setBoxCode]=useState("");
+  useEffect(()=>{
+    setPickup(selectedLease?.accessInstructions??"");
+    setUseBox(selectedLease?.accessMethod==="lockbox");
+    setBoxCode(selectedLease?.accessMethod==="lockbox"?(selectedLease.lockboxCode??""):"");
+  },[selectedLease?.id]);
   const release=trpc.leases.releaseKeys.useMutation({
-    onSuccess:()=>{toast.success("Pickup instructions posted and email accepted");setPickup("");setSelectedLease(null);refetch()},
+    onSuccess:()=>{toast.success("Access instructions posted and email accepted");setPickup("");setSelectedLease(null);refetch()},
     onError:e=>toast.error(e.message)
   });
   const landlordSignMutation = trpc.leases.landlordSign.useMutation({
@@ -1510,11 +1516,19 @@ export default function Leases() {
                 )}
 
                 {selectedLease.status==="paid" && selectedLease.landlordSignedAt && <section className="p-4 rounded-xl border space-y-3">
-                  <strong>Review key pickup</strong>
-                  <p className="text-sm">Both signatures and payment are recorded. Confirm the funds and pickup schedule. Keep door codes out of email.</p>
-                  <textarea className="w-full border p-3 rounded" placeholder="Pickup location, date, time and contact" value={pickup} onChange={e=>setPickup(e.target.value)}/>
-                  <Button className="w-full" disabled={pickup.trim().length<8||release.isPending} onClick={()=>{
-                    if(window.confirm("Post these instructions in the portal and email "+selectedLease.tenantEmail+"?"))release.mutate({leaseId:selectedLease.id,instructions:pickup,confirm:true})
+                  <strong>Review move-in access</strong>
+                  <p className="text-sm">Verify funds, recipient and move-in timing before approval. The tenant can see instructions immediately after approval. Email contains only a portal link and property details.</p>
+                  <label className="block">Access method
+                    <select className="block w-full border p-3 rounded" value={useBox?"lockbox":"key_pickup"} onChange={e=>setUseBox(e.target.value==="lockbox")}>
+                      <option value="key_pickup">Key pickup</option><option value="lockbox">Lockbox</option>
+                    </select>
+                  </label>
+                  {useBox&&<label className="block">Confirm lockbox code
+                    <Input maxLength={50} autoComplete="off" value={boxCode} onChange={e=>setBoxCode(e.target.value)}/>
+                  </label>}
+                  <textarea aria-label="Move-in instructions" maxLength={1000} className="w-full border p-3 rounded" placeholder={useBox?"Lockbox location and access time":"Pickup location, date, time and contact"} value={pickup} onChange={e=>setPickup(e.target.value)}/>
+                  <Button className="w-full" disabled={pickup.trim().length<8||(useBox&&!boxCode.trim())||release.isPending} onClick={()=>{
+                    if(window.confirm("Release "+(useBox?"the lockbox code and instructions":"pickup instructions")+" now to the private portal for "+selectedLease.tenantEmail+" and email a sign-in link?")) release.mutate({leaseId:selectedLease.id,instructions:pickup,confirm:true,method:useBox?"lockbox":"key_pickup",code:useBox?boxCode:undefined})
                   }}>Approve and send instructions</Button>
                 </section>}
 

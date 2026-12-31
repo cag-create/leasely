@@ -1,4 +1,4 @@
-import { availableVendor, dispatchAccess, recipient, requestBids, sendRequest, verifyVendor } from "./workOrderDispatch";
+import { repairPhoto, availableVendor, dispatchAccess, recipient, requestBids, sendRequest, verifyVendor } from "./workOrderDispatch";
 import { approveWorkOrderBid } from "./db";
 import { commandCenter } from "./commandCenter";
 import { REFERRAL_REWARD } from "../shared/referralReward";
@@ -2163,7 +2163,7 @@ export const appRouter = router({
       description: z.string().max(4000).optional(),
       category: z.enum(["plumbing","electrical","hvac","appliance","structural","pest_control","cleaning","landscaping","other"]).default("other"),
       priority: z.enum(["low","medium","high","emergency"]).default("medium"),
-      photos: z.array(z.string().url().regex(/^https?:\/\//)).max(5).optional(), // photo URLs from tenant
+      photos: z.array(repairPhoto).max(5).optional(), // photo URLs from tenant
     })).mutation(async ({ input }) => {
       // Authenticate via tenant portal token
       const session=verifyTenantToken(input.tenantToken);
@@ -2316,7 +2316,7 @@ export const appRouter = router({
     // ── Dispatch to ALL vendors in the landlord's list for a property state ────
     dispatchToAll: protectedProcedure.input(z.object({
       workOrderId: z.number(),
-      photos: z.array(z.string().url().regex(/^https?:\/\//)).max(20).optional(), // photo URLs
+      photos: z.array(repairPhoto).max(20).optional(), // photo URLs
     })).mutation(async ({ ctx, input }) => {
       const sub = await getUserSubscription(ctx.user.id);
       if (!sub || sub.tier !== "paid") throw new TRPCError({ code: "FORBIDDEN" });
@@ -2487,7 +2487,7 @@ export const appRouter = router({
     // and reports back. This precedes any work or invoice.
     submitInspection: publicProcedure.input(z.object({
       ...dispatchAccess,
-      photos: z.array(z.string().url().regex(/^https?:\/\//)).max(20),
+      photos: z.array(repairPhoto).max(20),
       notes: z.string().max(2000).optional(),
       revisedQuoteCents: z.number().int().nonnegative().optional(),
     })).mutation(async ({ input }) => {
@@ -2526,7 +2526,7 @@ export const appRouter = router({
     // Gates the payVendor step — landlord must approveCompletion before payment.
     markComplete: publicProcedure.input(z.object({
       ...dispatchAccess,
-      photos: z.array(z.string().url().regex(/^https?:\/\//)).min(1).max(20),
+      photos: z.array(repairPhoto).min(1).max(20),
       invoiceUrl: z.string().url().regex(/^https?:\/\//),
       invoiceAmountCents: z.number().int().positive(),
       notes: z.string().max(2000).optional(),
@@ -3162,8 +3162,9 @@ export const appRouter = router({
       const linked=(await getLeasesByTenantEmail(tenant.email)).filter(l=>l.landlordUserId===tenant.landlordUserId);
       const releases=await approvedPickups(tenant.landlordUserId,linked.map(l=>l.id));
       const moveIns=linked.filter(l=>l.status==="active" && canRelease({...l,status:"paid"}) &&
-        releases.has(l.id) && l.accessMethod==="key_pickup")
-        .map(l=>({id:l.id,address:l.propertyAddress,instructions:l.accessInstructions}));
+        releases.has(l.id) && (l.accessMethod==="key_pickup" || (l.accessMethod==="lockbox" && !!l.lockboxCode &&
+          (!l.leaseEndDate || l.leaseEndDate>=new Date().toISOString().slice(0,10)))))
+        .map(l=>({id:l.id,address:l.propertyAddress,instructions:l.accessInstructions,lockboxCode:l.accessMethod==="lockbox"?l.lockboxCode:null}));
       const pending=linked.find(l=>l.status==="tenant_signed"||canCollect(l)||l.status==="paid");
       const autoRent=linked.some(l=>l.status==="active" && !!l.autopayEnabled);
       const payPath=pending?(canCollect(pending)&&bankReady&&!pending.firstMonthPaid&&!pending.stripeSubscriptionId?"/lease-pay/"+pending.id+"?email="+encodeURIComponent(tenant.email):null):!bankReady?null:crmId?`/pay/rent/${signCrmRentToken(crmId)}`:listing?.userId===tenant.landlordUserId&&listing.status==="active"?`/pay/${listing.id}`:null;
@@ -5138,7 +5139,7 @@ export const appRouter = router({
         securityDeposit: src.securityDeposit ?? 0,
         leaseTerm: src.leaseTerm ?? "12_months",
         accessMethod: src.accessMethod ?? "key_pickup",
-        lockboxCode: src.lockboxCode ?? undefined,
+        lockboxCode: undefined,
         accessInstructions: src.accessInstructions ?? undefined,
         notes: src.notes ?? undefined,
         // Dates intentionally blank — landlord must set new lease window
@@ -5486,6 +5487,8 @@ export const appRouter = router({
 
     releaseKeys: protectedProcedure.input(z.object({
       leaseId:z.number().int(), instructions:z.string().trim().min(8).max(1000),
+      method:z.enum(["key_pickup","lockbox"]).default("key_pickup"),
+      code:z.string().trim().min(1).max(50).optional(),
       confirm:z.literal(true)
     })).mutation(async ({ctx,input})=>{
       const lease=await getLeaseById(input.leaseId);
@@ -5493,14 +5496,17 @@ export const appRouter = router({
       if(!canRelease(lease)) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Both signatures and full move-in payment are required."});
       const portal=await getTenantByEmail(lease.tenantEmail);
       if(!portal||portal.landlordUserId!==ctx.user.id) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Invite this tenant to their private portal first."});
-      if(!await advanceMoveIn(lease,{status:"active",accessMethod:"key_pickup",accessInstructions:input.instructions,
-        notes:[lease.notes,"Key pickup approved by "+ctx.user.id+" at "+new Date().toISOString()].filter(Boolean).join("\n")}))
+      const lockbox=input.method==="lockbox";
+      if(lockbox && (!input.code || (lease.leaseEndDate && lease.leaseEndDate<new Date().toISOString().slice(0,10))))
+        throw new TRPCError({code:"PRECONDITION_FAILED",message:"Enter a current code and check the lease end date."});
+      if(!await advanceMoveIn(lease,{status:"active",accessMethod:input.method,lockboxCode:lockbox?input.code:null,accessInstructions:input.instructions,
+        notes:[lease.notes,"Move-in access approved by "+ctx.user.id+" at "+new Date().toISOString()].filter(Boolean).join("\n")}))
         throw new TRPCError({code:"CONFLICT"});
 
-      const sent=await sendEmail({to:lease.tenantEmail,subject:"Keycove • Key pickup approved",
-        html:"<h2>Key pickup approved</h2><p>"+escapeText(lease.propertyAddress)+"</p><p>"+escapeText(input.instructions).replaceAll("\n","<br>")+"</p><a href='"+(process.env.VITE_APP_URL??"https://keycove.net")+"/tenant/login'>Sign in to your tenant portal</a>"}).catch(()=>false);
+      const sent=await sendEmail({to:lease.tenantEmail,subject:"Keycove • Move-in access approved",
+        html:"<h2>Move-in access approved</h2><p>"+escapeText(lease.propertyAddress)+"</p><p>Your instructions are ready in your private tenant portal.</p><a href='"+(process.env.VITE_APP_URL??"https://keycove.net")+"/tenant/login'>Sign in to view your move-in instructions</a>"}).catch(()=>false);
       if(!sent){
-        if(!await advanceMoveIn({...lease,status:"active"},{status:"paid",notes:lease.notes,accessInstructions:lease.accessInstructions,accessMethod:lease.accessMethod}))
+        if(!await advanceMoveIn({...lease,status:"active"},{status:"paid",notes:lease.notes,lockboxCode:lease.lockboxCode,accessInstructions:lease.accessInstructions,accessMethod:lease.accessMethod}))
           throw new TRPCError({code:"CONFLICT",message:"Email failed. Check the lease status before retrying."});
         throw new TRPCError({code:"SERVICE_UNAVAILABLE",message:"Pickup email failed. Retry from the paid lease."});
       }
