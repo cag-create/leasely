@@ -1,4 +1,4 @@
-import { repairPhoto, availableVendor, dispatchAccess, recipient, requestBids, sendRequest, verifyVendor } from "./workOrderDispatch";
+import { repairAddress, repairPhoto, availableVendor, dispatchAccess, recipient, requestBids, sendRequest, verifyVendor } from "./workOrderDispatch";
 import { approveWorkOrderBid } from "./db";
 import { commandCenter } from "./commandCenter";
 import { REFERRAL_REWARD } from "../shared/referralReward";
@@ -2188,7 +2188,7 @@ export const appRouter = router({
       const property=contact?await getCrmPropertyById(contact.crmPropertyId,tenant.landlordUserId):undefined;
       const listing=tenant.listingId?await getListingById(tenant.listingId):undefined;
       const unit=property??(listing?.userId===tenant.landlordUserId?listing:null);
-      const propertyAddress=unit?[unit.address,unit.city,unit.state].filter(Boolean).join(", "):"Property to confirm";
+      const propertyAddress=unit?repairAddress(unit):"Property to confirm";
       // Create the work order under the landlord's account
       const workOrderId = await createWorkOrder({
         userId: tenant.landlordUserId,

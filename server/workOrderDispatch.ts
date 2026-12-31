@@ -200,3 +200,20 @@ export const repairPhoto = z.union([
     .url()
     .regex(/^https?:\/\//),
 ]);
+
+// Lease imports can store a complete mailing address in the street field.
+export function repairAddress(unit: {
+  address?: string | null
+  city?: string | null
+  state?: string | null
+}) {
+  const street = unit.address?.trim() || ""
+  const city = unit.city?.trim() || ""
+  const state = unit.state?.trim() || ""
+  const parts = street.replace(/\s+\d{5}(?:-\d{4})?$/, "").split(",").map(s => s.trim().toLowerCase())
+  const last = parts[parts.length - 1]
+  if (state && (last === state.toLowerCase() || (parts.length > 1 && last.endsWith(" " + state.toLowerCase())))) {
+    return street
+  }
+  return [street, last === city.toLowerCase() ? "" : city, state].filter(Boolean).join(", ") || "Property to confirm"
+}
