@@ -149,18 +149,12 @@ export default function ListProperty() {
   const MAX_PHOTOS = 10;
 
   const uploadFiles = useCallback(async (files: File[]) => {
-    setPhotos(prev => {
-      const remaining = MAX_PHOTOS - prev.length;
-      if (remaining <= 0) { toast.error(`Maximum ${MAX_PHOTOS} photos allowed`); return prev; }
-      return prev; // actual add happens after upload
-    });
+    if (uploading) return;
+    const remaining = Math.max(0, MAX_PHOTOS - photos.length);
+    if (files.length > remaining) toast.error("Only the first 10 photos can be saved.");
     setUploading(true);
-    for (const file of files) {
+    for (const file of files.slice(0, remaining)) {
       try {
-        setPhotos(prev => {
-          if (prev.length >= MAX_PHOTOS) { toast.error(`Maximum ${MAX_PHOTOS} photos allowed`); return prev; }
-          return prev;
-        });
         const dataUrl = await prepareImageForUpload(file);
         const res = await fetch("/api/upload", {
           method: "POST",
@@ -181,7 +175,7 @@ export default function ListProperty() {
       }
     }
     setUploading(false);
-  }, []);
+  }, [photos.length, uploading]);
 
   const handlePhotoUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -312,7 +306,10 @@ export default function ListProperty() {
           if(key==="propertyType")setValue("isCoLiving",value==="co_living");
         }}/>
         {/* Form */}
-        <form onSubmit={handleSubmit(onSubmit)}>
+        <form onSubmit={e => {
+          if (step !== STEPS.length || uploading) return e.preventDefault();
+          return handleSubmit(onSubmit)(e);
+        }}>
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8">
 
             {/* Step 1: Property Details */}
@@ -529,7 +526,7 @@ export default function ListProperty() {
                       className="hidden"
                       id="photo-upload"
                       onChange={handlePhotoUpload}
-                      disabled={photos.length >= MAX_PHOTOS}
+                      disabled={uploading || photos.length >= MAX_PHOTOS}
                     />
                     <label htmlFor="photo-upload" className={photos.length >= MAX_PHOTOS ? "cursor-not-allowed" : "cursor-pointer"}>
                       {uploading
@@ -639,12 +636,12 @@ export default function ListProperty() {
                 <ChevronLeft className="h-4 w-4" /> Back
               </Button>
               {step < STEPS.length ? (
-                <Button type="button" onClick={nextStep} className="gap-2 font-bold" style={{ background: BRAND, color: "white" }}>
+                <Button key="next" type="button" disabled={uploading} onClick={nextStep} className="gap-2 font-bold" style={{ background: BRAND, color: "white" }}>
                   Next <ChevronRight className="h-4 w-4" />
                 </Button>
               ) : (
                 <Button
-                  type="submit"
+                  key="submit" type="submit"
                   disabled={createMutation.isPending}
                   className="gap-2 font-bold px-8"
                   style={{ background: ACCENT, color: "#3A2410" }}

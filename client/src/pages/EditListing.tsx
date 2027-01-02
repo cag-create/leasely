@@ -108,8 +108,10 @@ export default function EditListing() {
 
   const handlePhotoUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
+    const remaining = Math.max(0, 10 - photos.length);
+    if (files.length > remaining) toast.error("Only the first 10 photos can be saved.");
     setUploading(true);
-    for (const file of files) {
+    for (const file of files.slice(0, remaining)) {
       try {
         const dataUrl = await prepareImageForUpload(file);
         const res = await fetch("/api/upload", {
@@ -129,7 +131,7 @@ export default function EditListing() {
     }
     setUploading(false);
     e.target.value = "";
-  }, []);
+  }, [photos.length]);
 
   const lookup=trpc.marketplace.censusLookup.useMutation({retry:false});
   const [point,setPoint]=useState<{lat:number;lng:number;key:string;display:string}|null>(null);
@@ -254,7 +256,10 @@ export default function EditListing() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)}>
+        <form onSubmit={e => {
+          if (step !== STEPS.length || uploading) return e.preventDefault();
+          return handleSubmit(onSubmit)(e);
+        }}>
           <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-5">
 
             {/* STEP 1: Property Details */}
@@ -385,8 +390,8 @@ export default function EditListing() {
                   <Label>Photos</Label>
                   <label className="mt-1.5 flex flex-col items-center justify-center border-2 border-dashed border-gray-200 rounded-xl p-6 cursor-pointer hover:border-[#4F46E5] transition-colors">
                     <Upload className="h-8 w-8 text-gray-400 mb-2" />
-                    <span className="text-sm text-gray-500">Click to upload more photos</span>
-                    <input type="file" multiple accept="image/*" onChange={handlePhotoUpload} className="sr-only" />
+                    <span className="text-sm text-gray-500">{photos.length >= 10 ? "10 photos added. Remove one to replace it." : "Upload photos (up to 10)"}</span>
+                    <input type="file" disabled={uploading || photos.length >= 10} multiple accept="image/*" onChange={handlePhotoUpload} className="sr-only" />
                   </label>
                   {uploading && <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Uploading...</p>}
                   {photos.length > 0 && (
@@ -442,12 +447,12 @@ export default function EditListing() {
               <div />
             )}
             {step < STEPS.length ? (
-              <Button type="button" onClick={() => setStep(s => s + 1)} className="gap-2 bg-[#1B2B5E] hover:bg-[#1B2B5E]/90 text-white">
+              <Button key="next" type="button" disabled={uploading} onClick={() => setStep(s => s + 1)} className="gap-2 bg-[#1B2B5E] hover:bg-[#1B2B5E]/90 text-white">
                 Next <ChevronRight className="h-4 w-4" />
               </Button>
             ) : (
               <Button
-                type="submit"
+                key="submit" type="submit"
                 disabled={updateMutation.isPending}
                 className="gap-2 bg-[#4F46E5] hover:bg-[#4F46E5]/90 text-[#3A2410] font-bold"
               >
