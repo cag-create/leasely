@@ -1,3 +1,4 @@
+import {OfferPhotos,PhotoEditor} from "@/components/OfferPhotos";
 import { useAuth } from "@/_core/hooks/useAuth";
 import {FormMic} from "@/components/ListingMic";
 import {Conversation,PortalLink} from "./ApplicantInbox";
@@ -51,6 +52,7 @@ export default function BuyerApplication() {
         </div>
       </header>
       <div className="max-w-2xl mx-auto p-4 space-y-4">
+        {offer && <OfferPhotos photos={offer.photos} title={offer.title}/>}
         {offer && <PortalLink/>}
         {send.isSuccess ? (
           <section className={box}>
@@ -251,6 +253,8 @@ export function BuyerDesk() {
     void q.refetch();
   };
   const [edit, setEdit] = useState<string | null>(null);
+  const [photos,setPhotos]=useState<string[]>([]);
+  const [uploading,setUploading]=useState(false);
   const selected = q.data?.offers.find(x => x.code === edit);
   const save = trpc.buyers.save.useMutation({
     onSuccess: () => {
@@ -302,7 +306,7 @@ export function BuyerDesk() {
           Create a private link first. Publish only when you’re ready for
           marketplace inquiries.
         </p>
-        <Button onClick={() => setEdit("")}>New purchase listing</Button>
+        <Button disabled={uploading||save.isPending} onClick={() => {setPhotos([]);setEdit("")}}>New purchase listing</Button>
         {q.error && <p>{q.error.message}</p>}
         {edit !== null && (
           <form
@@ -314,7 +318,8 @@ export function BuyerDesk() {
                 Object.fromEntries(new FormData(e.currentTarget))
               );
               if (!v.success) return toast.error(v.error.issues[0].message);
-              save.mutate({ ...v.data, code: edit || undefined });
+              if(uploading||save.isPending)return;
+              save.mutate({ ...v.data, photos, code: edit || undefined });
             }}
           >
             <FormMic scope="offer"/>
@@ -348,11 +353,12 @@ export function BuyerDesk() {
                 placeholder="Price, down payment, monthly amount, length and other terms"
               />
             </label>
-            <Button disabled={save.isPending}>Save listing</Button>{" "}
+            <PhotoEditor photos={photos} setPhotos={setPhotos} busy={uploading} setBusy={setUploading}/>
+            <Button disabled={uploading||save.isPending}>Save listing</Button>{" "}
             <Button
               type="button"
               variant="outline"
-              onClick={() => setEdit(null)}
+              disabled={uploading||save.isPending} onClick={() => setEdit(null)}
             >
               Cancel
             </Button>
@@ -363,6 +369,7 @@ export function BuyerDesk() {
           const requests = q.data.requests.filter(r => r.offer === o.code);
           return (
             <section className={box + " break-words"} key={o.code}>
+              <OfferPhotos key={o.photos?.join()} photos={o.photos} title={o.title}/>
               <h2 className="font-bold text-xl">{o.title}</h2>
               <p>{o.kind}</p>
               {!o.terms.trim() && <PrivateTerms code={o.code} />}
@@ -370,8 +377,9 @@ export function BuyerDesk() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
+                  disabled={uploading||save.isPending}
                   onClick={() => {
-                    setEdit(o.code);
+                    setPhotos(o.photos??[]);setEdit(o.code);
                     window.scrollTo(0, 0);
                   }}
                 >

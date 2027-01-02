@@ -72,6 +72,7 @@ const AdminLeaseTemplates = lazyWithRetry(() => import("./pages/AdminLeaseTempla
 const RentalApplications  = lazyWithRetry(() => import("./pages/RentalApplications"));
 const DealFiles=lazyWithRetry(()=>import("./pages/DealFiles"));
 const ReceiveFile=lazyWithRetry(()=>import("./pages/DealFiles").then(m=>({default:m.ReceiveFile})));
+const Advertise=lazyWithRetry(()=>import("./pages/Advertise"));
 const BuyMarketplace=lazyWithRetry(()=>import("./pages/BuyMarketplace"));
 const BuyerApplication=lazyWithRetry(()=>import("./pages/Buyers"));
 const PurchaseTerms=lazyWithRetry(()=>import("./pages/PurchaseTerms"));
@@ -161,6 +162,8 @@ function Router() {
         <Route path="/review-purchase" component={PurchaseTerms}/>
         <Route path="/buyer-document" component={ReceiveFile}/>
         <Route path="/buy/:code" component={BuyerApplication} />
+        <Route path="/advertise" component={Advertise} />
+        <Route path="/advertise/dashboard" component={Advertise} />
         <Route path="/buyers" component={BuyerDesk} />
         <Route path="/apply/:listingId" component={PublicApplication} />
         <Route path="/welcome" component={Welcome} />

@@ -233,6 +233,7 @@ export default function MarketWelcome({ pro }: { pro: boolean }) {
         </section>
         <footer className="border-t flex flex-wrap gap-x-6 gap-y-3 py-7 text-sm">
           <b className="mr-auto">Keycove</b>
+          <a href="/advertise">Advertise on Keycove</a>
           <a href="/support">Support</a>
           <a href="/legal/fair-housing">Fair housing</a>
           <a href="/legal/privacy">Privacy</a>

@@ -60,3 +60,21 @@ describe("upload checks", () => {
       expect(() => checkPDF(encode(text))).toThrow();
   });
 });
+
+describe("purchase listing photos", () => {
+  const property = { title: "Sample home", kind: structures[0], terms: "" };
+  const photo = "/uploads/1798736851295-abcde1234567-property.jpg";
+  it("accepts Keycove photos on every purchase type and limits galleries to ten", () => {
+    for (const kind of structures) {
+      expect(offerFields.parse({ ...property, kind, photos: [photo] }).photos).toEqual([photo]);
+    }
+    expect(offerFields.safeParse({ ...property, photos: Array(11).fill(photo) }).success).toBe(false);
+  });
+  it("rejects outside URLs and keeps omitted galleries unchanged", () => {
+    expect(offerFields.parse(property).photos).toBeUndefined();
+    expect(offerFields.parse({ ...property, photos: [] }).photos).toEqual([]);
+    for (const src of ["https://example.org/p.jpg", "data:image/png;base64,aaa", "../private", photo + ".pdf"]) {
+      expect(offerFields.safeParse({ ...property, photos: [src] }).success).toBe(false);
+    }
+  });
+});

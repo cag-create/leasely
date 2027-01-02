@@ -151,6 +151,7 @@ export default function AdminPage() {
             </div>
             <h1 className="text-2xl font-bold text-foreground">Admin Dashboard</h1>
             <p className="text-muted-foreground text-sm mt-0.5">Platform management and subscriber overview</p>
+            <a className="text-sm font-semibold underline" href="/advertise/dashboard">Advertising inquiries</a>
           </div>
           <Button variant="outline" size="sm" className="gap-2" onClick={() => window.location.reload()}>
             <RefreshCw className="h-3.5 w-3.5" /> Refresh

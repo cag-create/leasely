@@ -27,7 +27,7 @@ export const pro = protectedProcedure.use(async ({ ctx, next }) => {
   return next({ ctx });
 });
 const code = z.string().regex(/^[a-z0-9-]{6,40}$/);
-const summary = { code: o.code, title: o.title, kind: o.kind, terms: o.terms };
+const summary = { photos:o.photos, code: o.code, title: o.title, kind: o.kind, terms: o.terms };
 export async function ownedOffer(owner: number, value: string) {
   const [offer] = await (
     await database()

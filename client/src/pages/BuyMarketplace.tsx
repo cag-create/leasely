@@ -73,6 +73,10 @@ export default function BuyMarketplace() {
                 key={o.code}
                 className="bg-white border rounded-2xl p-5 space-y-4 break-words"
               >
+                {!!o.photos?.length&&<a className="block relative" href={"/buy/"+o.code}>
+                  <img src={o.photos[0]} alt={o.title} loading="lazy" className="w-full aspect-[4/3] object-cover rounded-xl"/>
+                  <span className="absolute bottom-2 right-2 bg-black/70 text-white rounded-full text-xs px-3 py-1">{o.photos.length} {o.photos.length===1?"photo":"photos"}</span>
+                </a>}
                 <p className="font-semibold text-indigo-700 text-sm">
                   {o.kind}
                 </p>

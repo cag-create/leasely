@@ -718,7 +718,9 @@ function leaseDocumentFingerprint(doc: { renderedHtml: string | null; uploadedFi
 const NO_LEASE_DOCUMENT_MESSAGE =
   "Attach the lease document first: create it from a state template or upload your own lease, then send it.";
 
+import { advertising } from "./advertising";
 export const appRouter = router({
+  advertising,
   commandCenter,
   applicantInbox,buyers,dealFiles,purchaseTerms,
   operations,

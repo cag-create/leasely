@@ -1,5 +1,5 @@
 import { REFERRAL_CENTS } from "../shared/referralReward";
-import { mediumtext, int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, tinyint, float, uniqueIndex } from "drizzle-orm/mysql-core";
+import { json as mysqlJson, mediumtext, int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, tinyint, float, uniqueIndex } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
@@ -1747,6 +1747,7 @@ export type PushDevice = typeof pushDevices.$inferSelect;
 export type InsertPushDevice = typeof pushDevices.$inferInsert;
 
 export const buyerOffers=mysqlTable("buyer_offers",{
+ photos:mysqlJson("photos").$type<string[]>(),
  code:varchar("code",{length:40}).primaryKey(),owner:int("owner").notNull(),title:varchar("title",{length:180}).notNull(),
  kind:varchar("kind",{length:32}).notNull(),terms:text("terms").notNull(),visibility:varchar("visibility",{length:12}).notNull().default("link"),created:timestamp("created").notNull().defaultNow()
 });
@@ -1829,4 +1830,16 @@ export const leadershipTurns = mysqlTable("keycove_leadership_turns", {
   thread: varchar("thread",{length:36}).notNull(),
   month: varchar("month",{length:7}).notNull(),
   body: mediumtext("body").notNull(),
+});
+
+export const advertisingRequests = mysqlTable("advertising_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  owner: int("owner").notNull(),
+  business: varchar("business",{length:100}).notNull(),
+  market: varchar("market",{length:100}).notNull(),
+  placement: varchar("placement",{length:48}).notNull(),
+  contact: varchar("contact",{length:254}).notNull(),
+  message: text("message").notNull(),
+  status: varchar("status",{length:24}).notNull().default("Received"),
+  created: timestamp("created").notNull().defaultNow(),
 });

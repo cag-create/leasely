@@ -7,6 +7,7 @@ export const structures = [
   "Other creative financing",
 ] as const;
 export const offerFields = z.object({
+  photos: z.array(z.string().max(128).regex(/^\/uploads\/\d{13}-[a-f0-9]{12}-[\w-]{0,40}\.(jpg|png|webp)$/)).max(10).optional(),
   title: z.string().trim().min(3).max(180),
   kind: z.enum(structures),
   terms: z.string().trim().max(3000),
